@@ -30,11 +30,11 @@ flowchart LR
 
     user -->|"HTTPS music.goad.gpu.set.lab"| waf
     waf -->|"Layer 1: frontend-from-avi"| store
-    store -->|"Layer 2"| cart
-    store -->|"Layer 2"| chat
-    store -->|"Layer 2"| order
-    cart -->|"Layer 2"| order
-    chat -->|"Layer 2"| order
+    store -->|"Layer 2<br/>ANP svc-to-svc"| cart
+    store -->|"Layer 2<br/>ANP svc-to-svc"| chat
+    store -->|"Layer 2<br/>ANP svc-to-svc"| order
+    cart -->|"Layer 2<br/>ANP svc-to-svc"| order
+    chat -->|"Layer 2<br/>ANP svc-to-svc"| order
     tools -->|"Platform tier: ports 5000 to 5005"| store
     attacker -.->|"Layer 3: default deny drops"| store
     store -.->|"egress, not restricted"| users_vm
