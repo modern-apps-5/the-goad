@@ -1,9 +1,11 @@
 # VM Service with GitOps: the users VM, run from git
 
 > **Draft.** The steps below come from a rehearsal on a throwaway VM in
-> `music-store-<suffix>`. Steps marked *(to verify)* were not yet run
-> against `music-users` itself, with Argo CD in the loop. `check.sh`,
-> `status.sh` and `reset.sh` are not written yet.
+> `music-store-<suffix>`, made by hand, outside Argo CD. What VM Service
+> does is measured (see [Rehearsal results](#rehearsal-results)). Steps
+> marked *(to verify)* depend on how Argo CD's self-heal meets VM
+> Service, which the rehearsal could not show. `check.sh`, `status.sh`
+> and `reset.sh` are not written yet.
 
 A fifteen-minute demo of modern VM management. The music store's users
 service runs on a VM, `music-users`, made by VM Service from
@@ -171,9 +173,18 @@ A `VirtualMachineSnapshot` is one small manifest. In rehearsal it was
 ready within a second, with no restart of the guest.
 
 To revert, set the VM's `spec.currentSnapshotName` to the snapshot.
-VM Service rolls back the disk **and replaces the VM's spec with the one
-stored in the snapshot**. With Argo CD self-healing the VM, git and the
-snapshot can then disagree. How the two settle is not yet rehearsed.
+In rehearsal the revert took about five seconds. VM Service rolled back
+the disk **and replaced the VM's spec with the one stored in the
+snapshot**: a `className` changed after the snapshot went back to the
+old one. A snapshot without memory (`memory: false`) also left the VM
+powered off, with `spec.powerState: PoweredOff`. Powering on took about
+70 seconds, and the service answered about 15 seconds after.
+
+**For this demo**: on `music-users`, Argo CD self-heal would at once set
+`className` and `powerState` back to what git says. So show the revert
+as the way back for the guest's disk, and git as the way back for the
+VM's shape. Rehearse it with the Application's self-heal on before
+relying on it, or turn self-heal off for the step.
 
 ### 7. Back to git (14:00)
 
@@ -183,6 +194,33 @@ Tab 2, History.
 it.
 
 **Why**: every change to the VM is in git's history.
+
+## Rehearsal results
+
+Measured on 2026-12-07 on a throwaway VM like `music-users`
+(`ubuntu-24.04-cloud`, `best-effort-small`, cloud-init, a
+`VirtualMachineService`), in `music-store-<suffix>`, VM Service API
+`v1alpha5`. Times are from one run each.
+
+| Change | What VM Service did | Guest |
+|---|---|---|
+| Create the VM | PoweredOn in 43 s | Service answering in about 60 s |
+| `className` small → medium, VM running | Accepted. Condition `VirtualMachineClassConfigurationSynced` False, reason `ClassNameChanged`. Nothing else for 4 minutes | No restart, still 4 GiB |
+| `nextRestartTime: now` (guest restart) | Restarted the guest, class still pending | Down about 6 s, still 4 GiB |
+| `powerState` Off, then On | Class applied while off. Power on took 2 min 13 s | Answering 12 s after, 8 GiB |
+| `VirtualMachineSnapshot`, `memory: false` | Ready within a second | No restart |
+| `currentSnapshotName` (revert) | Disk and spec rolled back in about 5 s; VM left PoweredOff, spec `PoweredOff` | Change on disk gone |
+| Change the cloud-init Secret, then restart | Nothing | Still the old config |
+| Change `bootstrap.cloudInit.instanceID`, then restart | Accepted. The restart came about 2.5 minutes after the request | cloud-init ran again with the new Secret, down about 5 s |
+
+What this means for `users-vm.yaml`:
+
+- A resize in git is safe to merge any time. It takes effect at the next
+  power off and on, not before.
+- A new version of the users service in the Secret takes effect only
+  with a new `instanceID` in the same commit, and a restart.
+- A snapshot revert changes the VM's spec, which Argo CD then sees as a
+  difference from git.
 
 ## After the demo
 
@@ -196,5 +234,11 @@ applies, and delete the demo's snapshots.
   applies at the next power off and on, not at a restart.
 - **The VM takes about two minutes to power on after a resize**: expected
   in rehearsal. The users service answers about ten seconds after.
+- **A change to the cloud-init in `users-vm.yaml` does nothing**:
+  cloud-init runs once per `instanceID`. Change `instanceID` in the same
+  commit, then restart the VM.
+- **The VM is powered off after a snapshot revert**: a snapshot without
+  memory reverts to powered off. Power it on, or let Argo CD put
+  `powerState` back.
 - **`You must be logged in to the server`**: the vcf session expired.
   `vcf context refresh goad`, then run the script again.
