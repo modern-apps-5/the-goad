@@ -1,0 +1,200 @@
+# VM Service with GitOps: the users VM, run from git
+
+> **Draft.** The steps below come from a rehearsal on a throwaway VM in
+> `music-store-<suffix>`. Steps marked *(to verify)* were not yet run
+> against `music-users` itself, with Argo CD in the loop. `check.sh`,
+> `status.sh` and `reset.sh` are not written yet.
+
+A fifteen-minute demo of modern VM management. The music store's users
+service runs on a VM, `music-users`, made by VM Service from
+`gitops/music-store/users-vm.yaml`. Resize it with a pull request, watch
+Argo CD put it back when someone changes it by hand, and take a snapshot
+before a change.
+
+The point: a VM is not a ticket and a console session any more. It is a
+YAML file next to the cluster and the database, reviewed like code,
+applied by Argo CD, and held to what git says. The VMs a team keeps get
+the same workflow as its containers and its DSM database.
+
+This demo changes `main`: it merges one pull request. `reset.sh` merges a
+second to put the lab back.
+
+## What the audience sees
+
+| Layer | Runs as | In git |
+|---|---|---|
+| Storefront, cart, orders | Containers in the VKS cluster `music-store` | `gitops/music-store-apps/` |
+| Users service (admin login) | **VM `music-users`, VM Service** | `gitops/music-store/users-vm.yaml` |
+| Catalog | Postgres from Data Services Manager | `gitops/music-store/catalog.yaml` |
+
+## Steps
+
+| Time | Step | Screen |
+|---|---|---|
+| 0:00 | 1. The starting point | VCF Automation, `music-store-<suffix>`; GitHub, `users-vm.yaml` |
+| 1:30 | 2. Resize by pull request | GitHub, `users-vm.yaml`, edit and merge |
+| 3:00 | 3. Argo CD applies it, VM Service holds it | Argo CD, `music-store`; terminal |
+| 4:00 | 4. The maintenance window | Terminal; the store's Admin login |
+| 7:00 | 5. Someone changes it by hand *(to verify)* | VCF Automation; Argo CD |
+| 10:00 | 6. A snapshot before a change *(to verify)* | Terminal; VCF Automation |
+| 14:00 | 7. Back to git | GitHub, the history of `users-vm.yaml` |
+
+## Before the demo
+
+### What you need
+
+- A browser on the lab network that resolves `*.goad.gpu.set.lab`.
+- Write access to the GitHub repository `modern-apps-5/the-goad`, to
+  merge to `main`.
+- A VCF Automation user in org `goad`, in the group
+  `ans-platform-engineer@set.lab`.
+- For the scripts: `gh`, logged in with that GitHub access, the `vcf`
+  CLI, `kubectl`, `jq` and `perl`.
+
+### Make your vcf contexts
+
+As in [platform-engineer-automation](../platform-engineer-automation):
+one context for the Supervisor Namespace `music-store-<suffix>`, where
+the VM runs, and one for `platform-<suffix>`, where Argo CD runs.
+
+```bash
+vcf context list | grep -e ':music-store-' -e ':platform-'
+STORE_CONTEXT=goad:music-store-8q8l6:default-project
+ARGO_CONTEXT=goad:platform-9pq9n:default-project
+```
+
+The session lasts about half an hour. Refresh it just before the demo:
+`vcf context refresh goad`.
+
+### Check the lab
+
+*(to write: `check.sh`)* It will check that `users-vm.yaml` on `main`
+says `className: best-effort-small`, that Application `music-store` is
+Synced and Healthy, that `music-users` is PoweredOn with its class
+synced, that it has no snapshot, and that the users service answers on
+`/health`.
+
+### Browser tabs
+
+1. VCF Automation, `https://auto.gpu.set.lab`, org `goad`, Build &
+   Deploy, the default project, namespace `music-store-<suffix>`, Virtual
+   Machines, `music-users`.
+2. GitHub: `gitops/music-store/users-vm.yaml`.
+3. Argo CD, Application `music-store`. Open it from namespace
+   `platform-<suffix>`, the GitOps tab, and log in with "VCF Automation".
+4. The music store, its Admin login.
+
+## Run the demo
+
+### 1. The starting point (0:00)
+
+Tab 1, then tab 2.
+
+**Show**
+
+- `music-users`: PoweredOn, class `best-effort-small` (2 CPU, 4 GiB),
+  image `ubuntu-24.04-cloud`.
+- `users-vm.yaml`: the same VM as YAML. The cloud-init that installs
+  the users service, the `VirtualMachine`, and the `VirtualMachineService`
+  that gives it a load balancer.
+- Tab 4: log in as admin. That login is this VM.
+
+**Why**: nobody built this VM by hand. VM Service made it from git, the
+way VKS made the cluster next to it.
+
+### 2. Resize by pull request (1:30)
+
+Tab 2. Edit in the browser.
+
+**Show**
+
+- Change `className: best-effort-small` to `className: best-effort-medium`
+  (2 CPU, 8 GiB).
+- Commit to a new branch, open the pull request, merge it.
+
+**Why**: the size of a VM is a reviewed change with a person behind it,
+not a request in a queue.
+
+### 3. Argo CD applies it, VM Service holds it (3:00)
+
+Tab 3, then the terminal.
+
+**Show**
+
+- Application `music-store`: the new commit, Synced. `music-users`'s live
+  manifest: `className: best-effort-medium`.
+- The VM's condition `VirtualMachineClassConfigurationSynced` is `False`,
+  reason `ClassNameChanged`. Its status still says `best-effort-small`.
+- Tab 4: the admin login still works. Nothing restarted.
+
+**Why**: VM Service does not resize a running VM under the users service.
+The new size waits for the VM's next power cycle, the team's maintenance
+window. A restart from inside the guest is not enough; a power off and
+on is.
+
+### 4. The maintenance window (4:00)
+
+*(To verify with Argo CD in the loop.)* Power the VM off and on. Off takes
+seconds. On, with the new hardware, took about two minutes in rehearsal;
+the users service answered ten seconds after.
+
+**Show**
+
+- The VM's status class: `best-effort-medium`, condition synced.
+- The guest: 8 GiB.
+- Tab 4: the admin login is back. The storefront stayed up the whole
+  time: only admin login depends on this VM.
+
+**Open question**: `users-vm.yaml` says `powerState: PoweredOn`, and the
+Application self-heals. A power off by hand may be put back to PoweredOn
+by Argo CD within seconds, which is the power cycle the resize needs.
+Rehearse this before relying on it.
+
+### 5. Someone changes it by hand (7:00) *(to verify)*
+
+Change `music-users` outside git, in tab 1 or with `kubectl`, or delete
+it.
+
+**Show**: Argo CD marks `music-store` OutOfSync and, with self-heal on,
+puts the VM back as git says.
+
+**Why**: git is the source of truth. A change by hand does not last, so
+it cannot drift silently.
+
+**Gap**: Argo CD has no health check for `VirtualMachine`, so the
+Application stays Healthy even with the VM powered off. A custom health
+check in Argo CD would show it.
+
+### 6. A snapshot before a change (10:00) *(to verify)*
+
+A `VirtualMachineSnapshot` is one small manifest. In rehearsal it was
+ready within a second, with no restart of the guest.
+
+To revert, set the VM's `spec.currentSnapshotName` to the snapshot.
+VM Service rolls back the disk **and replaces the VM's spec with the one
+stored in the snapshot**. With Argo CD self-healing the VM, git and the
+snapshot can then disagree. How the two settle is not yet rehearsed.
+
+### 7. Back to git (14:00)
+
+Tab 2, History.
+
+**Show**: one commit for the resize, with a person and a review behind
+it.
+
+**Why**: every change to the VM is in git's history.
+
+## After the demo
+
+*(to write: `reset.sh`)* It will open and merge one pull request with
+`className: best-effort-small`, power-cycle `music-users` so the class
+applies, and delete the demo's snapshots.
+
+## Troubleshooting
+
+- **The class stays at the old size after the merge**: expected. It
+  applies at the next power off and on, not at a restart.
+- **The VM takes about two minutes to power on after a resize**: expected
+  in rehearsal. The users service answers about ten seconds after.
+- **`You must be logged in to the server`**: the vcf session expired.
+  `vcf context refresh goad`, then run the script again.
