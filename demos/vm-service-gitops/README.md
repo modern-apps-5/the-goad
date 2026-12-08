@@ -159,9 +159,27 @@ on is.
 
 ### 4. The maintenance window (4:00)
 
-*(To verify with Argo CD in the loop.)* Power the VM off and on. Off takes
-seconds. On, with the new hardware, took about two minutes in rehearsal;
-the users service answered ten seconds after.
+Only after step 3 shows the new commit Synced, power the VM off, in tab 1
+or with:
+
+```bash
+kubectl --context "$STORE_CONTEXT" patch virtualmachine music-users \
+  --type merge -p '{"spec":{"powerState":"PoweredOff"}}'
+```
+
+Do not power it on. `users-vm.yaml` says `powerState: PoweredOn`, and
+Argo CD's self-heal puts that back by itself: in rehearsal, about ten
+seconds after the power off. So the change by hand is undone by git, and
+that undo is the power cycle the resize needs. Off takes seconds. On,
+with the new hardware, took about two minutes in rehearsal on a
+throwaway VM; the users service answered ten seconds after.
+
+**Order matters.** A self-heal is a sync of the whole Application
+`music-store`, and it runs the Application's Sync hooks again:
+`catalog-endpoints`, `catalog-init` and `shop-endpoints`. That took over
+three minutes in rehearsal, and while it runs, Argo CD holds back every
+newer commit. Power off before the resize is synced, and the resize waits
+for the hooks. `status.sh` shows a running sync.
 
 **Show**
 
@@ -170,10 +188,8 @@ the users service answered ten seconds after.
 - Tab 4: the admin login is back. The storefront stayed up the whole
   time: only admin login depends on this VM.
 
-**Open question**: `users-vm.yaml` says `powerState: PoweredOn`, and the
-Application self-heals. A power off by hand may be put back to PoweredOn
-by Argo CD within seconds, which is the power cycle the resize needs.
-Rehearse this before relying on it.
+**Why**: the size changed with no ticket and no console session. The
+only thing done by hand, the power off, did not last.
 
 ### 5. Someone changes it by hand (7:00) *(to verify)*
 
@@ -186,9 +202,14 @@ puts the VM back as git says.
 **Why**: git is the source of truth. A change by hand does not last, so
 it cannot drift silently.
 
-**Gap**: Argo CD has no health check for `VirtualMachine`, so the
-Application stays Healthy even with the VM powered off. A custom health
-check in Argo CD would show it.
+Confirmed for a power off (step 4): Argo CD put `powerState` back in
+about ten seconds. Not yet rehearsed: a change to `className` by hand,
+and deleting the VM.
+
+**Gap**: Argo CD has no health check for `VirtualMachine`: its health is
+empty in the Application. With the VM off, the Application showed
+Progressing only because of the self-heal's hooks, not because of the VM.
+A custom health check in Argo CD would show the VM itself.
 
 ### 6. A snapshot before a change (10:00) *(to verify)*
 
@@ -236,6 +257,20 @@ Measured on 2026-12-07 on a throwaway VM like `music-users`
 | Change the cloud-init Secret, then restart | Nothing | Still the old config |
 | Change `bootstrap.cloudInit.instanceID`, then restart | Accepted. The restart came about 2.5 minutes after the request | cloud-init ran again with the new Secret, down about 5 s |
 
+Measured on 2026-12-08 on `music-users` itself, with Argo CD:
+
+| Change | What happened |
+|---|---|
+| `powerState: PoweredOff` by hand | Argo CD's self-heal put `PoweredOn` back in about 10 s. The guest was already shutting down, so the VM went off |
+| Power on after that | **Failed**: `hard set power state to poweredOn failed The host is reporting errors in its attempts to provide vSphere HA support`. VM Service did not try again for over 5 minutes. A changed annotation made it reconcile, and the VM was on 80 s later. Admin login was down 7 minutes |
+| The self-heal sync | Ran the Application's Sync hooks again. `catalog-endpoints` took 3 min 42 s. `catalog-init` waited for good: Secret Store refused connections (`dial tcp ...:8200: connect: connection refused`), from the cluster and from a laptop |
+| A pull request merged during that sync (`className` medium, #142) | Argo CD saw it in 6 s after a refresh, OutOfSync, but did not apply it: the self-heal sync was still running. Undone by #143 |
+
+The rehearsal stopped there, with Secret Store down. Not yet rehearsed
+with Argo CD: the resize applied by a power cycle, a change to the class
+by hand, deleting the VM, a snapshot revert, and `reset.sh` with work to
+do.
+
 What this means for `users-vm.yaml`:
 
 - A resize in git is safe to merge any time. It takes effect at the next
@@ -244,6 +279,11 @@ What this means for `users-vm.yaml`:
   with a new `instanceID` in the same commit, and a restart.
 - A snapshot revert changes the VM's spec, which Argo CD then sees as a
   difference from git.
+- Any change by hand to the VM starts a self-heal of all of
+  `music-store`, hooks and all. A separate Argo CD Application for
+  `users-vm.yaml`, with no hooks, would heal the VM in seconds and leave
+  the catalog's hooks alone. That is a change to
+  `terraform/platform-engineer/gitops.tf`, not made here.
 
 ## After the demo
 
@@ -275,5 +315,24 @@ demos/vm-service-gitops/check.sh "$STORE_CONTEXT" "$ARGO_CONTEXT"
 - **The VM is powered off after a snapshot revert**: a snapshot without
   memory reverts to powered off. Power it on, or let Argo CD put
   `powerState` back.
+- **`check.sh` says a sync is running**, or the resize does not sync:
+  `status.sh` prints what the sync waits for. If it is a hook, such as
+  `catalog-init`, look at its pod in `music-store-<suffix>`. Its
+  `vault-agent-init` container needs Secret Store: `connection refused`
+  in its log means Secret Store is down, and nothing in `music-store`
+  syncs until it is back.
+- **The VM stays PoweredOff after a power cycle**, with a Warning event
+  `hard set power state to poweredOn failed The host is reporting errors
+  in its attempts to provide vSphere HA support`: vSphere refused the
+  power on, and VM Service waits many minutes before it tries again.
+  Change any annotation on the VM to make it try now:
+
+  ```bash
+  kubectl --context "$STORE_CONTEXT" annotate virtualmachine music-users \
+    demos.goad/power-retry="$(date +%s)" --overwrite
+  ```
+
+  `reset.sh` does this itself. Have the vSphere admin look at HA on the
+  cluster before the demo.
 - **`You must be logged in to the server`**: the vcf session expired.
   `vcf context refresh goad`, then run the script again.

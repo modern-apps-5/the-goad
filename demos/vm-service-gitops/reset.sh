@@ -49,9 +49,13 @@ else
   echo "main is already at className $CLASS."
 fi
 
-# 2. Argo CD polls git every few minutes.
+# 2. Argo CD polls git every few minutes. A sync still running from an
+# earlier self-heal holds the new commit back until its hooks finish.
 wanted_back() { [[ $(vm_field '{.spec.className}') == "$CLASS" ]]; }
-wait_for "Argo CD: $VM wants $CLASS" 600 wanted_back
+wait_for "Argo CD: $VM wants $CLASS" 600 wanted_back || {
+  echo "Argo CD did not apply main. If status.sh says a sync is running, see Troubleshooting in README.md, then run reset.sh again." >&2
+  exit 1
+}
 
 # 3. The class applies only at a power cycle.
 if [[ $(vm_field '{.status.class.name}') != "$CLASS" ]]; then
@@ -69,7 +73,19 @@ class_applied() {
   [[ $(vm_field '{.status.powerState}') == PoweredOn &&
     $(vm_field '{.status.class.name}') == "$CLASS" ]]
 }
-wait_for "$VM: PoweredOn at $CLASS" 600 class_applied
+# When vSphere refuses a power on, VM Service does not try again for many
+# minutes. A change to an annotation makes it reconcile, and try again.
+retry_power_on() {
+  store annotate virtualmachine "$VM" "demos.goad/power-retry=$(date +%s)" --overwrite >/dev/null
+}
+if ! wait_for "$VM: PoweredOn at $CLASS" 240 class_applied; then
+  store get events --field-selector "involvedObject.name=$VM,type=Warning" \
+    -o jsonpath='{range .items[*]}{.message}{"\n"}{end}' | tail -1
+  echo "Asking VM Service to try the power on again."
+  retry_power_on
+  wait_for "$VM: PoweredOn at $CLASS" 600 class_applied
+fi
+store annotate virtualmachine "$VM" demos.goad/power-retry- >/dev/null 2>&1 || true
 
 # 4. Snapshots the demo took.
 snapshots=$(store get virtualmachinesnapshots -o json |

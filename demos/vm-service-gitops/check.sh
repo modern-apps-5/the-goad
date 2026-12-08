@@ -27,6 +27,8 @@ grep -q "^On main: .* className $CLASS;" "$status" ||
   { ok=false; echo "users-vm.yaml on main is not at className $CLASS: run reset.sh."; }
 grep -q 'music-store Synced, Healthy' "$status" ||
   { ok=false; echo "Application music-store is not Synced and Healthy."; }
+grep -q 'sync running since' "$status" &&
+  { ok=false; echo "Argo CD has a sync running: the pull request in step 2 would wait for it. See Troubleshooting in README.md."; }
 grep -q "^VM: .* PoweredOn, class $CLASS wanted, $CLASS applied$" "$status" ||
   { ok=false; echo "music-users is not PoweredOn at $CLASS with nothing waiting: run reset.sh."; }
 grep -q '^Snapshots: *0$' "$status" ||

@@ -48,8 +48,14 @@ show() {
       $i = $1 if /instanceID: (\S+)/;
       print "On main:      $ENV{VM} className $c; cloud-init instanceID $i\n"'
 
+  # A sync that is still running holds back every newer commit. A self-heal
+  # sync runs the Application's Sync hooks too, such as catalog-init, so it
+  # can take minutes, and waits for good on a hook that cannot finish.
   kubectl --context "$ARGO_CONTEXT" -n "$ARGO_NS" get application music-store -o json |
-    jq -r '"Argo CD:      music-store \(.status.sync.status), \(.status.health.status), at \(.status.sync.revision[0:7])"'
+    jq -r '"Argo CD:      music-store \(.status.sync.status), \(.status.health.status), at \(.status.sync.revision[0:7])"
+      + (if .status.operationState.phase == "Running"
+         then " (sync running since \(.status.operationState.startedAt): \(.status.operationState.message))"
+         else "" end)'
 
   store get virtualmachine "$VM" -o json | jq -r '
     (.status.conditions // []) as $c
