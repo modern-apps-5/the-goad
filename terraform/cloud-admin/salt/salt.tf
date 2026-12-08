@@ -181,6 +181,13 @@ locals {
 }
 
 resource "kubectl_manifest" "salt_vm" {
+  lifecycle {
+    precondition {
+      condition     = local.installer_image != null
+      error_message = "No image ${var.salt_installer_image} in the namespace. Seed it with scripts/salt-installer-iso.sh."
+    }
+  }
+
   yaml_body = yamlencode({
     apiVersion = "vmoperator.vmware.com/v1alpha5"
     kind       = "VirtualMachine"
@@ -199,7 +206,7 @@ resource "kubectl_manifest" "salt_vm" {
       }
       hardware = {
         cdrom = [{
-          name      = "salt-installer"
+          name      = "installer"
           image     = { kind = "VirtualMachineImage", name = local.installer_image }
           connected = true
         }]

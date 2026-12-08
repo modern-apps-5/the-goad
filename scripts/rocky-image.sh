@@ -15,8 +15,12 @@
 # its VMware datasource.
 #
 # It then uploads the image as the item NAME (rocky-9.8-cloud) to the
-# content library goad-images, which terraform/platform-engineer/images.tf
-# creates and attaches to every namespace in the org. A VM uses it with
+# cloud admin's content library infra-images, which
+# terraform/cloud-admin/org-config/infra-images.tf creates and attaches to
+# every namespace in the org. It is not in the platform engineer's
+# goad-images: the cloud admin's roots run first on a fresh deploy, before
+# goad-images exists. Keep the name in one library only: both attach to
+# every namespace, so a name in both makes imageName ambiguous. A VM uses it with
 # imageName: rocky-9.8-cloud. The item is not in Terraform state: Terraform
 # cannot build the image on the lab runner, which has no qemu-img. The
 # upload (scripts/lib/vcfa-content-library.sh) leaves a READY item alone
@@ -30,9 +34,9 @@
 # and expat than the installer pins. RaaS also needs python3.14 from 9.8
 # AppStream. Move ROCKY_IMAGE when a new Salt release moves its pins.
 #
-# The upload logs in as the platform engineer, with VCFA_API_TOKEN, or
-# else with vcfa_api_token from terraform/platform-engineer/terraform.tfvars.
-# Nothing secret is printed.
+# The upload logs in as the org's local user cloud-admin, with
+# cloud_admin_password from terraform/cloud-admin/org-config/terraform.tfvars,
+# or with VCFA_USER and VCFA_PASSWORD. Nothing secret is printed.
 #
 # Pin ROCKY_IMAGE to a dated build, not "latest", so a rebuild gives the
 # same image. Needs curl, jq, qemu-img, sha256sum and tar. Works in a
@@ -44,11 +48,11 @@ ROCKY_IMAGE=${ROCKY_IMAGE:-Rocky-9-GenericCloud-Base-9.8-20260525.0.x86_64.qcow2
 NAME=${NAME:-rocky-9.8-cloud}
 OUT=${OUT:-}
 UPLOAD=${UPLOAD:-true}
-LIBRARY=${LIBRARY:-goad-images}
+LIBRARY=${LIBRARY:-infra-images}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/lib/vcfa-content-library.sh
 . "$ROOT/scripts/lib/vcfa-content-library.sh"
-TFVARS=$ROOT/terraform/platform-engineer/terraform.tfvars
+TFVARS=$ROOT/terraform/cloud-admin/org-config/terraform.tfvars
 
 if [[ "$UPLOAD" != true && -z "$OUT" ]]; then
   echo "UPLOAD=false needs OUT=<file>, or nothing is kept" >&2
@@ -179,10 +183,12 @@ fi
 
 # --- Upload to the content library (scripts/lib/vcfa-content-library.sh).
 
-if [[ -z "${VCFA_API_TOKEN:-}" && -f "$TFVARS" ]]; then
-  VCFA_API_TOKEN=$(sed -n 's/^vcfa_api_token *= *"\(.*\)"/\1/p' "$TFVARS")
+# The cloud admin's library: log in as the cloud admin, never with an API
+# token that may be in the environment for another persona.
+unset VCFA_API_TOKEN
+if [[ -z "${VCFA_USER:-}" ]]; then
+  VCFA_USER=cloud-admin
+  VCFA_PASSWORD=$(sed -n 's/^cloud_admin_password *= *"\(.*\)"/\1/p' "$TFVARS" 2>/dev/null || true)
 fi
-[[ -n "${VCFA_API_TOKEN:-}" ]] || { echo "set VCFA_API_TOKEN, the platform engineer's API token" >&2; exit 1; }
-
 vcfa_login
 cl_upload "$LIBRARY" "$NAME" "Rocky Linux 9 cloud image, from $ROCKY_IMAGE. Uploaded by scripts/rocky-image.sh." TEMPLATE "$work"
