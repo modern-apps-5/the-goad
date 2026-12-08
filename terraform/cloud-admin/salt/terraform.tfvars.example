@@ -11,3 +11,6 @@ cloud_admin_password = "CHANGE-ME"
 # An Avi administrator, for the Salt server's DNS record.
 avi_username = "CHANGE-ME"
 avi_password = "CHANGE-ME"
+
+# The Salt UI's root password: the lab's admin password, as for vCenter.
+salt_root_password = "CHANGE-ME"

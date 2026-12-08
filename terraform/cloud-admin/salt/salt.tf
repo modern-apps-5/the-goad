@@ -9,11 +9,9 @@
 # settings and runs setup_single_node.sh, once.
 
 # --- Credentials, made here and kept in state, as decision 20 does ---
-
-resource "random_password" "raas_root" {
-  length  = 24
-  special = false
-}
+#
+# Except the Salt UI's root password, which people type: it is
+# var.salt_root_password, the lab's admin password.
 
 resource "random_password" "postgres" {
   length  = 24
@@ -114,7 +112,7 @@ locals {
       {
         path        = "/etc/salt-install/raas-root-password"
         permissions = "0600"
-        content     = random_password.raas_root.result
+        content     = var.salt_root_password
       },
       {
         path        = "/usr/local/sbin/install-salt"
