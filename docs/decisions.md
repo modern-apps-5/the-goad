@@ -1679,6 +1679,10 @@ Cost:
 Look again if: Supervisor LoadBalancer Services get names from Avi DNS,
 or the lab gets a CA that cert-manager can issue from.
 
+Look again for the Avi credentials: decision 57 uses a static Avi record
+for an L4 service that a Gateway cannot carry. It needs Avi credentials,
+which this decision avoided.
+
 ## 54. The Broadcom proxy cache keeps every image it has cached
 
 `terraform/cloud-admin/org/harbor.tf` sets the retention policy of the
@@ -1812,3 +1816,75 @@ expire a year after the cluster is built, and nothing renews them yet.
 Look again if: kagent gets authentication, VKS ships kagent or Substrate
 as a built-in addon, or a second custom addon needs registering (then a
 root of its own for Supervisor admin work).
+
+## 57. The VMware Salt server is a Rocky 9.8 VM in the cloud admin's infra namespace, named by a static Avi DNS record
+
+The cloud admin runs VMware Salt 8.18 as one Rocky Linux 9.8 VM in a
+new infra namespace, on a new infra VPC. `terraform/cloud-admin/salt`
+makes the VM. Its name, `salt.goad.gpu.set.lab`, is a static A record
+that Terraform adds to Avi's DNS virtual service.
+
+Why a separate install: the Fleet-managed `SALT` and `SALT_RAAS` 9.1.2
+components are VCF management services. They cannot manage workloads.
+
+Why a VM from the installer bundle: Broadcom ships VMware Salt 8.18 only
+as the `sse-installer` bundle (`setup_single_node.sh`) for RHEL 8.10 and
+9.8. There is no OVA. Broadcom supports a single node for demo and test
+only, which is what this lab needs.
+
+Why Rocky 9.8 and not the current 9.x: the bundle pins Rocky 9.8
+(`el9_8`) builds of openssl, expat, and Valkey, and it imports Rocky's
+key. Rocky 9.9 already has newer `openssl-libs` (3.5.9, the bundle has
+3.5.8) and a newer expat. RaaS needs `python3.14` from the 9.8
+AppStream. So the VM's dnf uses the 9.8 vault, set in cloud-init.
+
+Why `scripts/rocky-image.sh`: no RHEL-family distribution publishes a
+vSphere OVA. Rocky and Alma ship qcow2. Oracle's OLVM OVA holds a qcow2
+disk. The script converts the qcow2 to a streamOptimized VMDK and uploads
+it through the VCF Automation content library API, as the item
+`rocky-9.8-cloud` in `goad-images`. It is not in Terraform because the
+lab runner has no `qemu-img`.
+
+Why a person seeds the installer: it is licensed software, so it cannot
+be in git. Once per release, `scripts/salt-installer-iso.sh` makes an ISO
+from the tarball and uploads it to `infra-images`. That is the cloud
+admin's library, with `auto_attach` off, so only the infra namespace sees
+it. The VM mounts the ISO as a CD-ROM. Terraform names the item
+(`salt_installer_image`) and never touches the file.
+
+Why an infra VPC and namespace: the cloud admin's infra services (Salt
+now, AgentMinder later) stay off the org's default VPC. The VPC uses
+`172.29.0.0/16`, because `172.31.0.0/16` is NSX's private transit
+gateway block.
+
+Why a static record and not a Gateway: tested on 2026-12-08, with
+throwaway objects.
+
+- Avi refuses HTTP and TCP listeners on one Gateway ("Split into
+  separate Gateways").
+- Namespace users cannot create `tcproutes` and `udproutes`.
+- The Supervisor's AKO runs `advancedL4` with no `autoFQDN`. An L4 load
+  balancer gets no name, and the external-dns annotation is ignored.
+- A Gateway and an L4 Service cannot share a VIP. The L4Rule falls back
+  without a message. A Gateway's `spec.addresses` fails with
+  "overlapping IPs with other VIPs".
+
+The Avi provider writes a whole virtual service. The virtual service
+`avi-dns` holds static records that nobody here manages. So TerraCurl
+adds and deletes only this record, with Avi's PATCH `add` and `delete`.
+Tested: an add resolves in seconds, and a delete removes only that
+record. The address is not pinned. The record follows the load
+balancer's address, and Terraform replaces it when the address changes.
+
+Cost:
+- The cloud admin's workflow needs Avi administrator credentials: the new
+  GitHub secrets `AVI_USERNAME` and `AVI_PASSWORD`.
+- A manual seed step for each Salt release.
+- Rocky is not on Broadcom's support list. RHEL is.
+- A single node is not a supported production layout.
+- A fixed 90 s wait for the load balancer's address, because VCF
+  Automation does not let a tenant watch.
+
+Look again if: Broadcom ships an OVA or a supported distribution for
+Salt 8.18, Supervisor L4 Services get names from Avi DNS, or a Gateway
+can carry TCP and HTTP listeners together.

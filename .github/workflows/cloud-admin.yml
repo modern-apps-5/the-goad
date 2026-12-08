@@ -1,13 +1,14 @@
-# The cloud admin's three Terraform roots, on the lab's self-hosted runner.
+# The cloud admin's Terraform roots, on the lab's self-hosted runner.
 # GitHub's own runners cannot reach VCF Automation or the lab's Gitea server.
 #
-# Three jobs, in order: org creates the org (terraform/cloud-admin/org),
-# org-config configures things inside it (terraform/cloud-admin/org-config),
-# and agentminder installs AgentMinder on the cluster org-config made
-# (terraform/cloud-admin/agentminder). The agents' registration in
-# AgentMinder is the agentic ops engineer's: agentic-ops.yml. A fourth job,
-# ops, runs terraform/cloud-admin/ops on its own: VCF Operations dashboards
-# and alerts.
+# org creates the org (terraform/cloud-admin/org), then org-config
+# configures things inside it (terraform/cloud-admin/org-config). After
+# org-config, agentminder installs AgentMinder on the cluster org-config
+# made (terraform/cloud-admin/agentminder), and salt puts the VMware Salt
+# server in the infra namespace org-config made (terraform/cloud-admin/salt).
+# The agents' registration in AgentMinder is the agentic ops engineer's:
+# agentic-ops.yml. The ops job runs terraform/cloud-admin/ops on its own:
+# VCF Operations dashboards and alerts.
 #
 # It runs only when a person starts it: Actions, this workflow, Run workflow.
 # It plans. It applies only if "apply" is ticked, and only on main. A pull
@@ -172,6 +173,37 @@ jobs:
         with:
           working-directory: terraform/cloud-admin/agentminder
           title: agentminder
+      - name: Apply
+        if: env.APPLY == 'true'
+        run: terraform apply -no-color -lock-timeout=5m tfplan
+
+  salt:
+    needs: org-config
+    runs-on: [self-hosted, lab]
+    environment: lab
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform/cloud-admin/salt
+    env:
+      # cloud-admin, the user the org job made. Same value as there.
+      TF_VAR_cloud_admin_password: ${{ secrets.CLOUD_ADMIN_PASSWORD }}
+      # An Avi administrator, for the Salt server's DNS record.
+      TF_VAR_avi_username: ${{ secrets.AVI_USERNAME }}
+      TF_VAR_avi_password: ${{ secrets.AVI_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "~1.15"
+          terraform_wrapper: false
+      - run: terraform init
+      - name: Plan
+        uses: ./.github/actions/tf-plan
+        with:
+          working-directory: terraform/cloud-admin/salt
+          title: salt
       - name: Apply
         if: env.APPLY == 'true'
         run: terraform apply -no-color -lock-timeout=5m tfplan

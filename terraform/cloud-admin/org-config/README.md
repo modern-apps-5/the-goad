@@ -10,7 +10,10 @@ state is `goad-cloud-admin-org-config`.
 | `users.tf` | The VCF SSO users and groups in the org, and what they may do. |
 | `avi.tf` | The org's Avi Service Engine Group. |
 | `agentminder.tf` | The project `cloud-admin`, the AgentMinder Supervisor Namespace, and the VKS cluster `agentminder`. |
-| `outputs.tf` | The names that `terraform/cloud-admin/agentminder` reads. |
+| `infra-vpc.tf` | The infra VPC `infra-ans-cluster` and its VPCAttachment. |
+| `infra-namespace.tf` | The infra Supervisor Namespace, for the infra services such as Salt. |
+| `infra-images.tf` | The content library `infra-images`. |
+| `outputs.tf` | The names that `terraform/cloud-admin/agentminder` and `terraform/cloud-admin/salt` read. |
 
 ## Users
 
@@ -69,6 +72,27 @@ deleted from the code. [Decision 6](../../../docs/decisions.md) has the reason.
 
 The outputs are `cloud_admin_project`, `agentminder_namespace`, and
 `agentminder_cluster_name`.
+
+## Infra
+
+`infra-vpc.tf`, `infra-namespace.tf`, and `infra-images.tf` make what the
+cloud admin's infra services run on. The first is the VMware Salt server:
+[../salt](../salt). See [decision 57](../../../docs/decisions.md).
+
+- The VPC `infra-ans-cluster` (`infra-<region>`), with the private range
+  `172.29.0.0/16`. The project `cloud-admin` owns it, so only that
+  project's namespaces can use it. A VPCAttachment `infra-ans-cluster:default`
+  connects it to the region's transit gateway and external IP block.
+  `172.31.0.0/16` is NSX's private transit gateway block, so it is not
+  used.
+- A Supervisor Namespace `infra-xxxxx` in the project `cloud-admin`, on
+  that VPC. It has room for the Salt server only: 8 CPU limit, 8Gi memory
+  limit, 50Gi storage.
+- The content library `infra-images`, with `auto_attach` off. Only the
+  infra namespace sees it. A person seeds its items with scripts, because
+  the installers are licensed and cannot be in git.
+
+The outputs are `infra_namespace` and `infra_vpc_name`.
 
 ## Apply
 

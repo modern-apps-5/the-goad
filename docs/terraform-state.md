@@ -14,6 +14,7 @@ keeps every version.
 | `terraform/cloud-admin/org` | `the-goad` | `goad-cloud-admin` |
 | `terraform/cloud-admin/org-config` | `the-goad` | `goad-cloud-admin-org-config` |
 | `terraform/cloud-admin/agentminder` | `the-goad` | `goad-cloud-admin-agentminder` |
+| `terraform/cloud-admin/salt` | `the-goad` | `goad-cloud-admin-salt` |
 | `terraform/cloud-admin/ops` | `the-goad` | `goad-cloud-admin-ops` |
 | `terraform/platform-engineer` | `the-goad` | `goad-platform-engineer` |
 | `terraform/agentic-ops` | `the-goad` | `goad-agentic-ops` |
@@ -48,7 +49,7 @@ what is secret has to be passed around.
 and is not shared: get a new one for each run. The workflows get it with
 the `cf-token` action.
 
-`terraform/cloud-admin/agentminder` also reads the state of `org-config`
+`terraform/cloud-admin/agentminder` and `terraform/cloud-admin/salt` also read the state of `org-config`
 with `terraform_remote_state`. A data source cannot read `backend.hcl`,
 so on a machine also `export TF_HTTP_PASSWORD=<the same token>` before
 `plan` and `apply`. The workflow sets it.
@@ -78,13 +79,14 @@ and do not make your own.
 |---|---|---|
 | Deploy key | `terraform/platform-engineer/.secrets/gitops-deploy-key` | Terraform replaces the key in Argo CD's repository Secret with yours. Yours is not on the GitHub repository, so Argo CD can no longer read git and stops syncing. |
 | `pais_admin_password_hash` | `terraform/platform-engineer/terraform.tfvars` | The hash is salted. A new hash of the same password is still a different value, so Terraform rewrites the Secret and Private AI Services restarts pods. Copy the hash itself. |
-| `cloud_admin_password` | `terraform/cloud-admin/org/terraform.tfvars`, `terraform/cloud-admin/org-config/terraform.tfvars`, and `terraform/cloud-admin/agentminder/terraform.tfvars` | Terraform changes the password of `cloud-admin`, the org's one local user. The later stages and everyone else's login then fail. It is the same value in all three files. |
+| `cloud_admin_password` | `terraform/cloud-admin/org/terraform.tfvars`, `terraform/cloud-admin/org-config/terraform.tfvars`, `terraform/cloud-admin/agentminder/terraform.tfvars`, and `terraform/cloud-admin/salt/terraform.tfvars` | Terraform changes the password of `cloud-admin`, the org's one local user. The later stages and everyone else's login then fail. It is the same value in all four files. |
 | `music_store_db_password` | `terraform/platform-engineer/terraform.tfvars` | Terraform rewrites the KV in Secret Store. The next sync of `catalog-init` sets it on the database, and the shop's pods need a restart to pick it up. |
 | `music_store_chat_api_key`, `incident_grafana_admin_password`, `incident_zammad_db_password`, `incident_zammad_admin_password` | `terraform/platform-engineer/terraform.tfvars` | Terraform rewrites the KV in Secret Store, and ESO copies the new value into the cluster. Keep the GitHub secret with the same name the same: `tanzu-apps` gives the incident apps the Grafana password from there. |
 | `incident_qwen_api_key`, `incident_k8s_token` | `terraform/platform-engineer/terraform.tfvars` | Terraform rewrites the Cloud Foundry services. `tanzu-apps` pushes the same two from GitHub secrets, so the two copies differ until both match. |
 | `incident_sidecar_token` | `terraform/agentic-ops/terraform.tfvars` | Terraform rewrites the `sc-*` Cloud Foundry services. `tanzu-apps` pushes the same value from the GitHub secret `INCIDENT_SIDECAR_TOKEN`, so the two copies differ until both match. |
 | `agentminder_client_id`, `agentminder_client_secret` | `terraform/agentic-ops/terraform.tfvars` | Not written to the lab, but a wrong one fails the AgentMinder login. They are the default tenant's admin client, copied once from the Secret `ssp-ssp-secret-defaulttenantclient`. A new AgentMinder install makes a new client, so copy them again. |
 | `ssp_registry_username` and `ssp_registry_password` | `terraform/cloud-admin/agentminder/terraform.tfvars` | Not written to the lab, but a wrong one fails the image pulls from Broadcom's registry. Terraform does write them into the Secret `ssp-registry`. |
+| `avi_username` and `avi_password` | `terraform/cloud-admin/salt/terraform.tfvars` | Not written to the lab, but a wrong one fails the Avi login, and so the Salt server's DNS record. They are an Avi administrator's login. |
 | `harbor_admin_password` | `terraform/cloud-admin/org/terraform.tfvars` | Not written to the lab, but a wrong one fails the Harbor login. The Harbor Supervisor Service sets it. |
 | `broadcom_registry_username` and `broadcom_registry_token` | `terraform/cloud-admin/org/terraform.tfvars` | Terraform writes them into the Harbor registry endpoint `tanzu-platform-content`. A wrong or expired token fails every pull of an image that Harbor has not cached yet. |
 | `music_store_robot_secret` | `terraform/cloud-admin/org/terraform.tfvars` and `terraform/platform-engineer/terraform.tfvars`, the same value | Terraform sets it on the Harbor robot account `robot$music-store+builder` only when `music_store_robot_secret_version` goes up. If it does, a value that differs from the GitHub secret `MUSIC_STORE_HARBOR_ROBOT_SECRET` fails the platform engineer's image pushes. |
@@ -113,6 +115,8 @@ manager, and copy the whole file.
 - `terraform/cloud-admin/org-config/terraform.tfvars` (one password)
 - `terraform/cloud-admin/agentminder/terraform.tfvars` (the same password,
   and the registry login)
+- `terraform/cloud-admin/salt/terraform.tfvars` (the same password, and the
+  Avi login)
 - `terraform/platform-engineer/terraform.tfvars` (one API token, one
   hash, and the music store's, platform tools' and incident apps'
   passwords and keys)
