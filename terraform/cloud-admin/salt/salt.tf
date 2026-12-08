@@ -197,8 +197,11 @@ resource "kubectl_manifest" "salt_vm" {
       labels    = { app = "salt-server" }
     }
     spec = {
-      className    = var.salt_vm.class
-      imageName    = var.salt_vm.image
+      className = var.salt_vm.class
+      imageName = var.salt_vm.image
+      # VM Operator wants the guest OS named when a VM has a CD-ROM. Rocky
+      # 9 is RHEL 9 to vSphere, as in scripts/rocky-image.sh's OVF.
+      guestID      = "rhel9_64Guest"
       storageClass = var.storage_class_name
       powerState   = "PoweredOn"
       advanced = {
