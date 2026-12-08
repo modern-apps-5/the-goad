@@ -83,8 +83,8 @@ cloud admin's infra services run on. The first is the VMware Salt server:
   `172.28.0.0/16`. The project `cloud-admin` owns it, so only that
   project's namespaces can use it. A VPCAttachment `infra-ans-cluster:default`
   connects it to the region's transit gateway and external IP block.
-  `172.31.0.0/16` is NSX's private transit gateway block, so it is not
-  used.
+  The range must not overlap the Supervisor's Service CIDR,
+  `172.29.0.0/16`; other VPCs may use the same range.
 - A Supervisor Namespace `infra-xxxxx` in the project `cloud-admin`, on
   that VPC. It has room for the Salt server only: 8 CPU limit, 8Gi memory
   limit, 50Gi storage.
