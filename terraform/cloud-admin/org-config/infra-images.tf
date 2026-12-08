@@ -1,8 +1,11 @@
-# The cloud admin's own content library, for what only infra namespaces
-# may see: the VMware Salt installer, which is licensed software. Unlike
-# the platform engineer's goad-images, it is not attached to every
-# namespace: auto_attach is off, so VM Service sees it only in the
-# namespaces that name it, the infra namespace in infra-namespace.tf.
+# The cloud admin's own content library, for what only the cloud admin's
+# namespaces may see: the VMware Salt installer, which is licensed
+# software. Unlike the platform engineer's goad-images, it is scoped to the
+# project cloud-admin, so it attaches only to that project's namespaces.
+#
+# A namespace cannot name a library itself: VCF Automation refuses any
+# content source override on class small ("One or more content libraries
+# are not available"), even for goad-images. Project scope does the job.
 #
 # Terraform makes the library, not its items. A person seeds the installer
 # ISO once per Salt release with scripts/salt-installer-iso.sh, because the
@@ -28,6 +31,14 @@ resource "vcfa_content_library" "infra_images" {
   name              = "infra-images"
   description       = "Images and installers for the cloud admin's infra services. Managed by terraform/cloud-admin/org-config; items are seeded by scripts in scripts/."
   storage_class_ids = [data.vcfa_storage_class.infra_images.id]
-  auto_attach       = false
+  auto_attach       = true
   delete_recursive  = true
+
+  is_project_scoped = true
+  project_permissions {
+    permissions = "READ_ONLY"
+    # The API takes the project as a projectAssignment URN on the
+    # project's Kubernetes uid.
+    project_id = "urn:vcloud:projectAssignment:${kubectl_manifest.cloud_admin_project.uid}"
+  }
 }
