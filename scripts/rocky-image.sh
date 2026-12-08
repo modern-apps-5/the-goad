@@ -27,6 +27,17 @@
 # and finishes an item an earlier run left half uploaded; delete the item in
 # VCF Automation to replace it.
 #
+# Rocky's GenericCloud image is made for KVM: it has qemu-guest-agent but
+# not open-vm-tools. VM Service needs open-vm-tools in the guest: cloud-init
+# reads the VM's bootstrap (network and user data) through vmware-rpctool,
+# and VM Operator reads the guest's IP from VMware Tools. So the script
+# installs open-vm-tools into the image before converting it, with
+# virt-customize in a Rocky 9 container. The appliance gets no network
+# (passt does not start in a container), so the container downloads the
+# packages from the same Rocky 9.8 vault into a local repository, and the
+# guest's dnf installs from that. It empties /etc/machine-id afterwards, so
+# each VM makes its own.
+#
 # The image is the base for the VMware Salt server (RaaS 8.18.4). Its
 # installer pins Rocky 9.8 builds of openssl, expat and Valkey (el9_8) and
 # imports Rocky's signing key, so the image is Rocky 9.8 from the vault,
@@ -39,7 +50,8 @@
 # or with VCFA_USER and VCFA_PASSWORD. Nothing secret is printed.
 #
 # Pin ROCKY_IMAGE to a dated build, not "latest", so a rebuild gives the
-# same image. Needs curl, jq, qemu-img, sha256sum and tar. Works in a
+# same image. Needs curl, jq, qemu-img, sha256sum, tar, and Docker with
+# /dev/kvm (the customize step runs about four minutes). Works in a
 # temporary directory and removes it on exit.
 set -euo pipefail
 
@@ -59,7 +71,7 @@ if [[ "$UPLOAD" != true && -z "$OUT" ]]; then
   exit 1
 fi
 
-for tool in curl jq qemu-img sha256sum tar; do
+for tool in curl jq qemu-img sha256sum tar docker; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 1; }
 done
 
@@ -78,6 +90,28 @@ if [[ -z "$want" || "$want" != "$got" ]]; then
   exit 1
 fi
 echo "checksum ok"
+
+# --- Add open-vm-tools (see the top of this file).
+
+[[ -e /dev/kvm ]] || { echo "missing /dev/kvm, which virt-customize needs" >&2; exit 1; }
+vault=${ROCKY_BASE%/images/x86_64}
+cat >"$work/customize.sh" <<EOF
+set -euo pipefail
+dnf -q -y install guestfs-tools kernel-core createrepo_c dnf-plugins-core >/dev/null
+key=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9
+dnf -q --disablerepo='*' --releasever=9 --installroot=/tmp/root \\
+  --repofrompath=base,$vault/BaseOS/x86_64/os --repofrompath=app,$vault/AppStream/x86_64/os \\
+  --setopt=base.gpgcheck=1 --setopt=app.gpgcheck=1 --setopt=base.gpgkey=\$key --setopt=app.gpgkey=\$key \\
+  download --resolve --alldeps --destdir /tmp/vmtools-repo open-vm-tools
+createrepo_c -q /tmp/vmtools-repo
+virt-customize -a /work/$ROCKY_IMAGE --no-network --copy-in /tmp/vmtools-repo:/var/tmp \\
+  --run-command "dnf -y --disablerepo='*' --repofrompath=vmtools,file:///var/tmp/vmtools-repo --setopt=vmtools.gpgcheck=1 --setopt=vmtools.gpgkey=\$key install open-vm-tools" \\
+  --run-command 'rm -rf /var/tmp/vmtools-repo && systemctl enable vmtoolsd' \\
+  --truncate /etc/machine-id --selinux-relabel
+EOF
+echo "adding open-vm-tools"
+docker run --rm --device /dev/kvm -e LIBGUESTFS_BACKEND=direct -v "$work:/work" \
+  rockylinux:9 bash /work/customize.sh
 
 disk="$NAME-disk1.vmdk"
 echo "converting to $disk"

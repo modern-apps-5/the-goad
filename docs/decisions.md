@@ -1843,7 +1843,10 @@ vSphere OVA. Rocky and Alma ship qcow2. Oracle's OLVM OVA holds a qcow2
 disk. The script converts the qcow2 to a streamOptimized VMDK and uploads
 it through the VCF Automation content library API, as the item
 `rocky-9.8-cloud` in `infra-images`. It is not in Terraform because the
-lab runner has no `qemu-img`.
+lab runner has no `qemu-img`. Rocky's GenericCloud image
+is made for KVM and has no open-vm-tools, which cloud-init needs to read
+VM Service's bootstrap. The script installs it with `virt-customize` in a
+Rocky 9 container, from the same 9.8 vault.
 
 Why a person seeds the installer: it is licensed software, so it cannot
 be in git. Once per release, `scripts/salt-installer-iso.sh` makes an ISO
