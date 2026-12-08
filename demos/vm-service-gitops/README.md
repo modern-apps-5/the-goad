@@ -1,16 +1,15 @@
 # VM Service with GitOps: the users VM, run from git
 
-> **Draft.** The steps below come from a rehearsal on a throwaway VM in
-> `music-store-<suffix>`, made by hand, outside Argo CD. What VM Service
-> does is measured (see [Rehearsal results](#rehearsal-results)). Steps
-> marked *(to verify)* depend on how Argo CD's self-heal meets VM
-> Service, which the rehearsal could not show.
+> **Draft.** Every step was rehearsed on `music-users` with Argo CD on
+> 2026-12-08, and the scripts were run against the lab (see
+> [Rehearsal results](#rehearsal-results)). The browser tabs and what
+> they show were not walked through yet.
 
 A fifteen-minute demo of modern VM management. The music store's users
 service runs on a VM, `music-users`, made by VM Service from
 `gitops/music-store/users-vm.yaml`. Resize it with a pull request, watch
-Argo CD put it back when someone changes it by hand, and take a snapshot
-before a change.
+Argo CD put it back when someone changes or deletes it by hand, and roll
+its disk back to a snapshot.
 
 The point: a VM is not a ticket and a console session any more. It is a
 YAML file next to the cluster and the database, reviewed like code,
@@ -34,11 +33,14 @@ second to put the lab back.
 |---|---|---|
 | 0:00 | 1. The starting point | VCF Automation, `music-store-<suffix>`; GitHub, `users-vm.yaml` |
 | 1:30 | 2. Resize by pull request | GitHub, `users-vm.yaml`, edit and merge |
-| 3:00 | 3. Argo CD applies it, VM Service holds it | Argo CD, `music-store`; terminal |
-| 4:00 | 4. The maintenance window | Terminal; the store's Admin login |
-| 7:00 | 5. Someone changes it by hand *(to verify)* | VCF Automation; Argo CD |
-| 10:00 | 6. A snapshot before a change *(to verify)* | Terminal; VCF Automation |
-| 14:00 | 7. Back to git | GitHub, the history of `users-vm.yaml` |
+| 2:30 | 3. Argo CD applies it, VM Service holds it | Argo CD, `music-store`; terminal |
+| 5:30 | 4. The maintenance window | Terminal; the store's Admin login |
+| 7:00 | 5. Someone changes it by hand | Terminal; Argo CD |
+| 10:00 | 6. A snapshot, and back to it | Terminal; the store's Admin login |
+| 13:00 | 7. Back to git | GitHub, the history of `users-vm.yaml` |
+
+Argo CD's sync of the pull request runs the Application's hooks for about
+two and a half minutes. Step 3 fills that time.
 
 ## Before the demo
 
@@ -50,7 +52,7 @@ second to put the lab back.
 - A VCF Automation user in org `goad`, in the group
   `ans-platform-engineer@set.lab`.
 - For the scripts: `gh`, logged in with that GitHub access, the `vcf`
-  CLI, `kubectl`, `jq` and `perl`.
+  CLI, `kubectl`, `jq`, `perl` and `curl`.
 
 ### Make your vcf contexts
 
@@ -75,10 +77,10 @@ demos/vm-service-gitops/check.sh "$STORE_CONTEXT" "$ARGO_CONTEXT"
 
 It changes nothing. It checks that `users-vm.yaml` on `main` says
 `className: best-effort-small`, that Application `music-store` is Synced
-and Healthy, that `music-users` is PoweredOn with that class applied and
-nothing waiting, that it has no snapshot, and that the users service
-answers on `/health` from your machine. It ends with `Ready for the
-demo.`:
+and Healthy with no sync running, that `music-users` is PoweredOn with
+that class applied and nothing waiting, that it has no snapshot, and
+that the users service answers on `/health` from your machine. It ends
+with `Ready for the demo.`:
 
 ```
 On main:      music-users className best-effort-small; cloud-init instanceID music-users-1
@@ -93,7 +95,8 @@ Ready for the demo.
 ### Terminal
 
 Leave this running where you can see it. It prints the state every 10
-seconds, and says when a class waits for a power cycle:
+seconds, says when a class waits for a power cycle, and says when Argo
+CD has a sync running:
 
 ```bash
 demos/vm-service-gitops/status.sh "$STORE_CONTEXT" "$ARGO_CONTEXT" watch
@@ -140,26 +143,31 @@ Tab 2. Edit in the browser.
 **Why**: the size of a VM is a reviewed change with a person behind it,
 not a request in a queue.
 
-### 3. Argo CD applies it, VM Service holds it (3:00)
+### 3. Argo CD applies it, VM Service holds it (2:30)
 
-Tab 3, then the terminal.
+Tab 3. Click **Refresh** on `music-store`: in this lab Argo CD polls git
+less often than every six minutes. Then the terminal.
 
 **Show**
 
-- Application `music-store`: the new commit, Synced. `music-users`'s live
-  manifest: `className: best-effort-medium`.
-- The VM's condition `VirtualMachineClassConfigurationSynced` is `False`,
-  reason `ClassNameChanged`. Its status still says `best-effort-small`.
+- Application `music-store`: the new commit, Synced, within seconds of
+  the refresh. `music-users`'s live manifest: `className:
+  best-effort-medium`.
+- The terminal: `class best-effort-medium wanted, best-effort-small
+  applied (waits for a power cycle: ClassNameChanged)`.
 - Tab 4: the admin login still works. Nothing restarted.
+- The terminal: `sync running since ...` while Argo CD runs the
+  Application's hooks, `catalog-endpoints`, `catalog-init` and
+  `shop-endpoints`. Wait until it is gone, about two and a half minutes.
 
 **Why**: VM Service does not resize a running VM under the users service.
 The new size waits for the VM's next power cycle, the team's maintenance
 window. A restart from inside the guest is not enough; a power off and
 on is.
 
-### 4. The maintenance window (4:00)
+### 4. The maintenance window (5:30)
 
-Only after step 3 shows the new commit Synced, power the VM off, in tab 1
+Only once the terminal shows no sync running, power the VM off, in tab 1
 or with:
 
 ```bash
@@ -168,83 +176,114 @@ kubectl --context "$STORE_CONTEXT" patch virtualmachine music-users \
 ```
 
 Do not power it on. `users-vm.yaml` says `powerState: PoweredOn`, and
-Argo CD's self-heal puts that back by itself: in rehearsal, about ten
-seconds after the power off. So the change by hand is undone by git, and
-that undo is the power cycle the resize needs. Off takes seconds. On,
-with the new hardware, took about two minutes in rehearsal on a
-throwaway VM; the users service answered ten seconds after.
-
-**Order matters.** A self-heal is a sync of the whole Application
-`music-store`, and it runs the Application's Sync hooks again:
-`catalog-endpoints`, `catalog-init` and `shop-endpoints`. That took over
-three minutes in rehearsal, and while it runs, Argo CD holds back every
-newer commit. Power off before the resize is synced, and the resize waits
-for the hooks. `status.sh` shows a running sync.
+Argo CD's self-heal puts that back by itself. In rehearsal: Argo CD set
+`PoweredOn` 8 s after the power off, the VM ran at `best-effort-medium`
+13 s after it, and the users service answered 25 s after it.
 
 **Show**
 
-- The VM's status class: `best-effort-medium`, condition synced.
-- The guest: 8 GiB.
+- The terminal: `class best-effort-medium wanted, best-effort-medium
+  applied`.
+- Tab 1: 2 CPU, 8 GiB.
 - Tab 4: the admin login is back. The storefront stayed up the whole
   time: only admin login depends on this VM.
 
 **Why**: the size changed with no ticket and no console session. The
 only thing done by hand, the power off, did not last.
 
-### 5. Someone changes it by hand (7:00) *(to verify)*
+**Order matters.** While a sync runs its hooks, Argo CD holds back
+self-heal and every newer commit. Power off during the sync of step 3,
+and the VM stays off until the hooks finish.
 
-Change `music-users` outside git, in tab 1 or with `kubectl`, or delete
-it.
+### 5. Someone changes it by hand (7:00)
 
-**Show**: Argo CD marks `music-store` OutOfSync and, with self-heal on,
-puts the VM back as git says.
+Change the VM outside git, then delete it:
 
-**Why**: git is the source of truth. A change by hand does not last, so
-it cannot drift silently.
+```bash
+kubectl --context "$STORE_CONTEXT" patch virtualmachine music-users \
+  --type merge -p '{"spec":{"className":"best-effort-large"}}'
+kubectl --context "$STORE_CONTEXT" delete virtualmachine music-users --wait=false
+```
 
-Confirmed for a power off (step 4): Argo CD put `powerState` back in
-about ten seconds. Not yet rehearsed: a change to `className` by hand,
-and deleting the VM.
+**Show**
+
+- The class: Argo CD puts `best-effort-medium` back. In rehearsal, 7 s,
+  with no restart.
+- The deleted VM: Argo CD marks `music-store` OutOfSync and makes a new
+  `music-users` from git. In rehearsal: a new VM PoweredOn 18 s after
+  the delete, and the users service answering, installed again by
+  cloud-init, 52 s after it. Tab 1 shows the new VM.
+- Tab 4: the admin is logged out. The login tokens were on the old VM's
+  disk.
+
+**Why**: git is the source of truth. A change by hand does not last, and
+a VM that is lost is a VM that is made again, the same as before.
 
 **Gap**: Argo CD has no health check for `VirtualMachine`: its health is
-empty in the Application. With the VM off, the Application showed
-Progressing only because of the self-heal's hooks, not because of the VM.
-A custom health check in Argo CD would show the VM itself.
+empty in the Application. A custom health check in Argo CD would show a
+VM that is off or failing.
 
-### 6. A snapshot before a change (10:00) *(to verify)*
+### 6. A snapshot, and back to it (10:00)
 
-A `VirtualMachineSnapshot` is one small manifest. In rehearsal it was
-ready within a second, with no restart of the guest.
+Take a snapshot. It is one small manifest:
 
-To revert, set the VM's `spec.currentSnapshotName` to the snapshot.
-In rehearsal the revert took about five seconds. VM Service rolled back
-the disk **and replaced the VM's spec with the one stored in the
-snapshot**: a `className` changed after the snapshot went back to the
-old one. A snapshot without memory (`memory: false`) also left the VM
-powered off, with `spec.powerState: PoweredOff`. Powering on took about
-70 seconds, and the service answered about 15 seconds after.
+```bash
+kubectl --context "$STORE_CONTEXT" apply -f - <<'EOF'
+apiVersion: vmoperator.vmware.com/v1alpha5
+kind: VirtualMachineSnapshot
+metadata:
+  name: users-before-change
+spec:
+  vmName: music-users
+  memory: false
+EOF
+```
 
-**For this demo**: on `music-users`, Argo CD self-heal would at once set
-`className` and `powerState` back to what git says. So show the revert
-as the way back for the guest's disk, and git as the way back for the
-VM's shape. Rehearse it with the Application's self-heal on before
-relying on it, or turn self-heal off for the step.
+**Show**
 
-### 7. Back to git (14:00)
+- The terminal: `Snapshots: 1: users-before-change`. In rehearsal it was
+  ready in a second, with no restart.
+- Tab 4: log in as admin. The login token is written to the VM's disk,
+  after the snapshot.
+
+Then go back to the snapshot:
+
+```bash
+kubectl --context "$STORE_CONTEXT" patch virtualmachine music-users \
+  --type merge -p '{"spec":{"currentSnapshotName":"users-before-change"}}'
+```
+
+**Show**
+
+- Tab 4: the admin is logged out. The disk went back to before the
+  login.
+- The terminal: the VM PoweredOn again. A snapshot without memory
+  reverts to powered off, and Argo CD's self-heal put `PoweredOn` back
+  4 s after the revert. The users service was down about 20 s.
+
+**Why**: a snapshot is a manifest too, and the way back for the guest's
+disk. Git stays the way back for the VM's shape: a revert puts back the
+spec stored in the snapshot, and Argo CD then puts back what git says.
+Take the snapshot after the resize, as here, so the two agree.
+
+### 7. Back to git (13:00)
 
 Tab 2, History.
 
 **Show**: one commit for the resize, with a person and a review behind
-it.
+it. Nothing else changed in git: the power off, the change by hand and
+the delete all went back to it.
 
-**Why**: every change to the VM is in git's history.
+**Why**: every lasting change to the VM is in git's history.
 
 ## Rehearsal results
 
-Measured on 2026-12-07 on a throwaway VM like `music-users`
-(`ubuntu-24.04-cloud`, `best-effort-small`, cloud-init, a
-`VirtualMachineService`), in `music-store-<suffix>`, VM Service API
-`v1alpha5`. Times are from one run each.
+### On a throwaway VM, 2026-12-07
+
+A VM like `music-users` (`ubuntu-24.04-cloud`, `best-effort-small`,
+cloud-init, a `VirtualMachineService`), made by hand in
+`music-store-<suffix>`, outside Argo CD. VM Service API `v1alpha5`. Times
+are from one run each.
 
 | Change | What VM Service did | Guest |
 |---|---|---|
@@ -257,47 +296,55 @@ Measured on 2026-12-07 on a throwaway VM like `music-users`
 | Change the cloud-init Secret, then restart | Nothing | Still the old config |
 | Change `bootstrap.cloudInit.instanceID`, then restart | Accepted. The restart came about 2.5 minutes after the request | cloud-init ran again with the new Secret, down about 5 s |
 
-Measured on 2026-12-08 on `music-users` itself, with Argo CD:
+### On `music-users` with Argo CD, 2026-12-08
 
-| Change | What happened |
-|---|---|
-| `powerState: PoweredOff` by hand | Argo CD's self-heal put `PoweredOn` back in about 10 s. The guest was already shutting down, so the VM went off |
-| Power on after that | **Failed**: `hard set power state to poweredOn failed The host is reporting errors in its attempts to provide vSphere HA support`. VM Service did not try again for over 5 minutes. A changed annotation made it reconcile, and the VM was on 80 s later. Admin login was down 7 minutes |
-| The self-heal sync | Ran the Application's Sync hooks again. `catalog-endpoints` took 3 min 42 s. `catalog-init` waited for good: Secret Store refused connections (`dial tcp ...:8200: connect: connection refused`), from the cluster and from a laptop |
-| A pull request merged during that sync (`className` medium, #142) | Argo CD saw it in 6 s after a refresh, OutOfSync, but did not apply it: the self-heal sync was still running. Undone by #143 |
+| Step | Change | What happened |
+|---|---|---|
+| 2–3 | Pull request #144, `className` medium | After a Refresh, Argo CD applied it in 7 s: class pending. The whole sync, with hooks, took 2.5 min |
+| 4 | `powerState: PoweredOff` by hand, after the sync | Self-heal set `PoweredOn` in 8 s, VM on at medium in 13 s (2 CPU, 8192M), users service in 25 s. The self-heal sync ended in under a second, without the hooks |
+| 5 | `className` large by hand | Self-heal put medium back in 7 s. No restart, users service up throughout |
+| 5 | `kubectl delete` the VM | OutOfSync in 12 s, a new VM PoweredOn in 18 s, users service in 52 s. Admin logged out |
+| 6 | Snapshot, admin login, revert | Snapshot ready in 1 s. After the revert the login token was gone. Self-heal set `PoweredOn` in 4 s; users service down about 20 s |
+| — | `reset.sh` with work to do | Pull request #145, then 377 s waiting for Argo CD, which had not polled git (fixed: `reset.sh` now asks for a refresh). Power cycle back to small in 12 s, snapshot deleted, users service up |
 
-The rehearsal stopped there, with Secret Store down. Not yet rehearsed
-with Argo CD: the resize applied by a power cycle, a change to the class
-by hand, deleting the VM, a snapshot revert, and `reset.sh` with work to
-do.
+An earlier run that night stopped on two faults in the lab, not in the
+demo: vSphere refused a power on (`The host is reporting errors in its
+attempts to provide vSphere HA support`), and Secret Store was down
+because a vSphere Pod VM of its own was left half deleted on one host.
+While Secret Store was down, `catalog-init` could not finish, and Argo CD
+synced nothing in `music-store` for 40 minutes. Pull requests #142 and
+#143 were merged and undone in that run.
 
-What this means for `users-vm.yaml`:
+### What this means for `users-vm.yaml`
 
 - A resize in git is safe to merge any time. It takes effect at the next
   power off and on, not before.
 - A new version of the users service in the Secret takes effect only
   with a new `instanceID` in the same commit, and a restart.
-- A snapshot revert changes the VM's spec, which Argo CD then sees as a
-  difference from git.
-- Any change by hand to the VM starts a self-heal of all of
-  `music-store`, hooks and all. A separate Argo CD Application for
-  `users-vm.yaml`, with no hooks, would heal the VM in seconds and leave
-  the catalog's hooks alone. That is a change to
-  `terraform/platform-engineer/gitops.tf`, not made here.
+- A snapshot revert changes the VM's spec, which Argo CD then puts back
+  to what git says.
+- The sync of a new commit runs all of `music-store`'s hooks, and they
+  need Secret Store. A self-heal right after that sync did not run them
+  again and took seconds. The first self-heal of a commit that had not
+  been synced by itself did run them, and took minutes. A separate Argo
+  CD Application for `users-vm.yaml`, with no hooks, would heal the VM in
+  seconds always, and keep the catalog's hooks out of the VM's way. That
+  is a change to `terraform/platform-engineer/gitops.tf`, not made here.
 
 ## After the demo
 
 ```bash
-demos/vm-service-gitops/reset.sh "$STORE_CONTEXT"
+demos/vm-service-gitops/reset.sh "$STORE_CONTEXT" "$ARGO_CONTEXT"
 ```
 
 If `users-vm.yaml` on `main` is not at `best-effort-small`, it opens and
-merges one pull request that puts it back, and waits for Argo CD to apply
-it. If the VM runs with another class, it powers `music-users` off and
-on, which takes the admin login away for about two and a half minutes;
-the storefront stays up. Then it deletes `music-users`'s snapshots and
-waits for `/health`. It can run again after a failure: it skips what is
-already back. Then check:
+merges one pull request that puts it back, asks Argo CD to refresh, and
+waits for it to apply the change. If the VM runs with another class, it
+powers `music-users` off and on: under a minute without admin login; the
+storefront stays up. It retries a power on that vSphere refuses. Then it
+deletes `music-users`'s snapshots, waits for `/health`, and waits for
+Argo CD's sync to finish its hooks. About five minutes. It can run again
+after a failure: it skips what is already back. Then check:
 
 ```bash
 demos/vm-service-gitops/check.sh "$STORE_CONTEXT" "$ARGO_CONTEXT"
@@ -305,17 +352,17 @@ demos/vm-service-gitops/check.sh "$STORE_CONTEXT" "$ARGO_CONTEXT"
 
 ## Troubleshooting
 
+- **Argo CD does not pick up the merge**: it polls git less often than
+  every six minutes in this lab. Click Refresh on `music-store`.
 - **The class stays at the old size after the merge**: expected. It
   applies at the next power off and on, not at a restart.
-- **The VM takes about two minutes to power on after a resize**: expected
-  in rehearsal. The users service answers about ten seconds after.
+- **The VM stays off after the power off in step 4**: a sync was still
+  running. `status.sh` says so. Argo CD puts `PoweredOn` back when the
+  sync ends.
 - **A change to the cloud-init in `users-vm.yaml` does nothing**:
   cloud-init runs once per `instanceID`. Change `instanceID` in the same
   commit, then restart the VM.
-- **The VM is powered off after a snapshot revert**: a snapshot without
-  memory reverts to powered off. Power it on, or let Argo CD put
-  `powerState` back.
-- **`check.sh` says a sync is running**, or the resize does not sync:
+- **`check.sh` says a sync is running**, or a sync does not end:
   `status.sh` prints what the sync waits for. If it is a hook, such as
   `catalog-init`, look at its pod in `music-store-<suffix>`. Its
   `vault-agent-init` container needs Secret Store: `connection refused`

@@ -3,17 +3,17 @@
 # best-effort-small, the same way the demo changed it, and its snapshots
 # gone.
 #
-#   demos/vm-service-gitops/reset.sh <store context>
+#   demos/vm-service-gitops/reset.sh <store context> <argo context>
 #
-# <store context> is your vcf context for the Supervisor Namespace
-# music-store-<suffix>: see README.md.
+# The contexts are the same as status.sh's: README.md says how to make
+# them.
 #
 # If users-vm.yaml on main is not at best-effort-small, it opens one pull
-# request that puts it back, merges it, and waits for Argo CD to apply it.
-# VM Service applies a class only at a power cycle, so if the class the VM
-# runs with is not the one it wants, it powers the VM off and on. That
-# takes the store's admin login away for about two and a half minutes;
-# the storefront stays up. Then it deletes music-users's snapshots and
+# request that puts it back, merges it, asks Argo CD to refresh, and waits
+# for Argo CD to apply it. VM Service applies a class only at a power
+# cycle, so if the class the VM runs with is not the one it wants, it
+# powers the VM off and on. That took the store's admin login away for
+# under a minute in rehearsal; the storefront stays up. Then it deletes music-users's snapshots and
 # waits for the users service. What is already back is left alone, so it
 # can run again after a failure.
 #
@@ -22,9 +22,11 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../lib/github.sh"
 
-STORE_CONTEXT=${1:?usage: $0 <store context>}
+STORE_CONTEXT=${1:?usage: $0 <store context> <argo context>}
+ARGO_CONTEXT=${2:?usage: $0 <store context> <argo context>}
 STORE_NS=$(context_namespace "$STORE_CONTEXT")
-[[ -n $STORE_NS ]] || { echo "Context $STORE_CONTEXT has no namespace: see README.md" >&2; exit 2; }
+ARGO_NS=$(context_namespace "$ARGO_CONTEXT")
+[[ -n $STORE_NS && -n $ARGO_NS ]] || { echo "Both contexts must point at a namespace: see README.md" >&2; exit 2; }
 
 VM=music-users
 SERVICE=users-service
@@ -49,8 +51,11 @@ else
   echo "main is already at className $CLASS."
 fi
 
-# 2. Argo CD polls git every few minutes. A sync still running from an
-# earlier self-heal holds the new commit back until its hooks finish.
+# 2. Argo CD polls git, in this lab less often than every six minutes, so
+# ask it to look now. A sync still running from an earlier self-heal holds
+# the new commit back until its hooks finish.
+kubectl --context "$ARGO_CONTEXT" -n "$ARGO_NS" annotate application music-store \
+  argocd.argoproj.io/refresh=normal --overwrite >/dev/null
 wanted_back() { [[ $(vm_field '{.spec.className}') == "$CLASS" ]]; }
 wait_for "Argo CD: $VM wants $CLASS" 600 wanted_back || {
   echo "Argo CD did not apply main. If status.sh says a sync is running, see Troubleshooting in README.md, then run reset.sh again." >&2
@@ -106,5 +111,13 @@ users_ok() {
   [[ -n $ip ]] && curl -s -m 5 "http://$ip:5003/health" | jq -e '.status == "ok"'
 }
 wait_for "Users service: /health ok" 300 users_ok
+
+# 6. The sync of the reset's commit runs music-store's hooks for a few
+# minutes after the VM is back. check.sh is not ready until it ends.
+argo_idle() {
+  [[ $(kubectl --context "$ARGO_CONTEXT" -n "$ARGO_NS" get application music-store \
+    -o jsonpath='{.status.operationState.phase}') != Running ]]
+}
+wait_for "Argo CD: sync finished" 900 argo_idle
 
 echo "The lab is back at the start."
