@@ -1857,8 +1857,9 @@ VCF Automation refuses any content source override on class `small`
 
 Why an infra VPC and namespace: the cloud admin's infra services (Salt
 now, AgentMinder later) stay off the org's default VPC. The VPC uses
-`172.29.0.0/16`, because `172.31.0.0/16` is NSX's private transit
-gateway block.
+`172.28.0.0/16`, because `172.29.0.0/16` is the Supervisor's Service
+CIDR (vCenter refuses a namespace on a VPC that overlaps it), and
+`172.31.0.0/16` is NSX's private transit gateway block.
 
 Why a static record and not a Gateway: tested on 2026-12-08, with
 throwaway objects.

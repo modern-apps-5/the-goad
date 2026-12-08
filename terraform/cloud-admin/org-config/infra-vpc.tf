@@ -5,10 +5,11 @@
 # The VPC belongs to the project cloud-admin, so only that project's
 # namespaces can use it. Its private range stays inside the VPC: other
 # VPCs reach its services through load balancer addresses from the
-# external IP block, not through the private range. 172.29.0.0/16 is not
+# external IP block, not through the private range. 172.28.0.0/16 is not
 # the default VPC's 172.30.0.0/16, so addresses in logs say which VPC they
-# are in. 172.31.0.0/16 is taken: it is NSX's private transit gateway
-# block.
+# are in. 172.29.0.0/16 is taken: it is the Supervisor's Service CIDR, and
+# vCenter refuses a namespace on a VPC that overlaps it. 172.31.0.0/16 is
+# NSX's private transit gateway block.
 locals {
   infra_vpc_name = "infra-${var.region_name}"
 }
@@ -16,6 +17,8 @@ locals {
 resource "kubectl_manifest" "infra_vpc" {
   provider = kubectl.org
 
+  # NSX does not take a changed private range in place: make a new VPC.
+  force_new         = true
   server_side_apply = true
   validate_schema   = false
   yaml_body = yamlencode({
@@ -53,4 +56,8 @@ resource "kubectl_manifest" "infra_vpc_attachment" {
   })
 
   depends_on = [kubectl_manifest.infra_vpc]
+
+  lifecycle {
+    replace_triggered_by = [kubectl_manifest.infra_vpc]
+  }
 }
