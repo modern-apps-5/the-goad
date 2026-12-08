@@ -72,7 +72,10 @@ cl_upload() { # cl_upload <library> <name> <description> <TEMPLATE|ISO> <dir>
   library=$(_vcfa_api GET "contentLibraries?filter=name==$library_name" | jq -c '.values[0] // empty | {id, name}')
   [[ -n "$library" ]] || { echo "content library $library_name not found in org $VCFA_ORG" >&2; return 1; }
 
-  existing=$(_vcfa_api GET "contentLibraryItems?filter=name==$name" | jq -r '.values[0] // empty | "\(.id) \(.status)"')
+  # The name filter spans the whole org: keep only this library's item.
+  existing=$(_vcfa_api GET "contentLibraryItems?filter=name==$name&pageSize=100" |
+    jq -r --arg lib "$(jq -r .id <<<"$library")" \
+      '[.values[] | select(.contentLibrary.id == $lib)][0] // empty | "\(.id) \(.status)"')
   if [[ -n "$existing" ]]; then
     read -r item status <<<"$existing"
     case "$status" in
