@@ -87,7 +87,7 @@ variable "service_engine_group_name" {
 
 variable "infra_vpc_private_cidr" {
   type        = string
-  description = "Private range of the cloud admin's infra VPC. Must not overlap the Supervisor's Service CIDR (172.29.0.0/16 in the lab), the default VPC (172.30.0.0/16) or NSX's transit gateway block (172.31.0.0/16)."
+  description = "Private range of the cloud admin's infra VPC. Must not overlap the Supervisor's Service CIDR, 172.29.0.0/16 in the lab. Other VPCs may use the same range."
   default     = "172.28.0.0/16"
 }
 
