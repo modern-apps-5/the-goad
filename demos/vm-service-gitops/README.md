@@ -4,8 +4,7 @@
 > `music-store-<suffix>`, made by hand, outside Argo CD. What VM Service
 > does is measured (see [Rehearsal results](#rehearsal-results)). Steps
 > marked *(to verify)* depend on how Argo CD's self-heal meets VM
-> Service, which the rehearsal could not show. `check.sh`, `status.sh`
-> and `reset.sh` are not written yet.
+> Service, which the rehearsal could not show.
 
 A fifteen-minute demo of modern VM management. The music store's users
 service runs on a VM, `music-users`, made by VM Service from
@@ -70,11 +69,35 @@ The session lasts about half an hour. Refresh it just before the demo:
 
 ### Check the lab
 
-*(to write: `check.sh`)* It will check that `users-vm.yaml` on `main`
-says `className: best-effort-small`, that Application `music-store` is
-Synced and Healthy, that `music-users` is PoweredOn with its class
-synced, that it has no snapshot, and that the users service answers on
-`/health`.
+```bash
+demos/vm-service-gitops/check.sh "$STORE_CONTEXT" "$ARGO_CONTEXT"
+```
+
+It changes nothing. It checks that `users-vm.yaml` on `main` says
+`className: best-effort-small`, that Application `music-store` is Synced
+and Healthy, that `music-users` is PoweredOn with that class applied and
+nothing waiting, that it has no snapshot, and that the users service
+answers on `/health` from your machine. It ends with `Ready for the
+demo.`:
+
+```
+On main:      music-users className best-effort-small; cloud-init instanceID music-users-1
+Argo CD:      music-store Synced, Healthy, at 6d76880
+VM:           music-users PoweredOn, class best-effort-small wanted, best-effort-small applied
+Snapshots:    0
+Users:        /health ok
+
+Ready for the demo.
+```
+
+### Terminal
+
+Leave this running where you can see it. It prints the state every 10
+seconds, and says when a class waits for a power cycle:
+
+```bash
+demos/vm-service-gitops/status.sh "$STORE_CONTEXT" "$ARGO_CONTEXT" watch
+```
 
 ### Browser tabs
 
@@ -224,9 +247,21 @@ What this means for `users-vm.yaml`:
 
 ## After the demo
 
-*(to write: `reset.sh`)* It will open and merge one pull request with
-`className: best-effort-small`, power-cycle `music-users` so the class
-applies, and delete the demo's snapshots.
+```bash
+demos/vm-service-gitops/reset.sh "$STORE_CONTEXT"
+```
+
+If `users-vm.yaml` on `main` is not at `best-effort-small`, it opens and
+merges one pull request that puts it back, and waits for Argo CD to apply
+it. If the VM runs with another class, it powers `music-users` off and
+on, which takes the admin login away for about two and a half minutes;
+the storefront stays up. Then it deletes `music-users`'s snapshots and
+waits for `/health`. It can run again after a failure: it skips what is
+already back. Then check:
+
+```bash
+demos/vm-service-gitops/check.sh "$STORE_CONTEXT" "$ARGO_CONTEXT"
+```
 
 ## Troubleshooting
 
