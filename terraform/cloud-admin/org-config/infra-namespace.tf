@@ -29,14 +29,12 @@ resource "vcfa_supervisor_namespace" "infra" {
     memory_reservation = "0Mi"
   }
 
-  # The Salt installer ISO. Images such as Rocky come from goad-images,
-  # which every namespace gets by itself.
-  content_sources_class_config_overrides {
-    name = vcfa_content_library.infra_images.name
-    type = "ContentLibrary"
-  }
-
-  depends_on = [time_sleep.service_engine_group, kubectl_manifest.infra_vpc_attachment]
+  # goad-images and infra-images attach by themselves: see infra-images.tf.
+  depends_on = [
+    time_sleep.service_engine_group,
+    kubectl_manifest.infra_vpc_attachment,
+    vcfa_content_library.infra_images,
+  ]
 }
 
 # Read the generated name through a local value, as in

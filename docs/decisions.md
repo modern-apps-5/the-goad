@@ -1848,8 +1848,11 @@ lab runner has no `qemu-img`.
 Why a person seeds the installer: it is licensed software, so it cannot
 be in git. Once per release, `scripts/salt-installer-iso.sh` makes an ISO
 from the tarball and uploads it to `infra-images`. That is the cloud
-admin's library, with `auto_attach` off, so only the infra namespace sees
-it. The VM mounts the ISO as a CD-ROM. Terraform names the item
+admin's library, scoped to the project `cloud-admin`, so it attaches only
+to that project's namespaces. A namespace cannot name a library itself:
+VCF Automation refuses any content source override on class `small`
+("One or more content libraries are not available"), even for
+`goad-images`. The VM mounts the ISO as a CD-ROM. Terraform names the item
 (`salt_installer_image`) and never touches the file.
 
 Why an infra VPC and namespace: the cloud admin's infra services (Salt
