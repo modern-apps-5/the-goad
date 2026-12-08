@@ -88,8 +88,9 @@ cloud admin's infra services run on. The first is the VMware Salt server:
 - A Supervisor Namespace `infra-xxxxx` in the project `cloud-admin`, on
   that VPC. It has room for the Salt server only: 8 CPU limit, 8Gi memory
   limit, 50Gi storage.
-- The content library `infra-images`, scoped to the project
-  `cloud-admin`. Only that project's namespaces see it. A person seeds its items with scripts, because
+- The content library `infra-images`, attached to every namespace in the
+  org, like `goad-images`. VCF Automation takes no ISO in a
+  project-scoped library. A person seeds its items with scripts, because
   the installers are licensed and cannot be in git.
 
 The outputs are `infra_namespace` and `infra_vpc_name`.
