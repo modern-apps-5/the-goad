@@ -192,6 +192,8 @@ jobs:
       # An Avi administrator, for the Salt server's DNS record.
       TF_VAR_avi_username: ${{ secrets.AVI_USERNAME }}
       TF_VAR_avi_password: ${{ secrets.AVI_PASSWORD }}
+      # The Salt UI's root password: the lab's admin password.
+      TF_VAR_salt_root_password: ${{ secrets.SALT_ROOT_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1

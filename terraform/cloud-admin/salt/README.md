@@ -15,7 +15,7 @@ applied. See [decision 57](../../../docs/decisions.md).
 | `providers.tf` | Reads the state of `org-config`, gets the infra namespace's kubeconfig, and configures the Kubernetes providers with it. |
 | `salt.tf` | The passwords, the bootstrap Secret, the VM, the VirtualMachineService, and the wait for the load balancer address. |
 | `avi-dns.tf` | The static DNS record for `salt_hostname` on Avi's DNS virtual service. |
-| `outputs.tf` | `salt_url`, `salt_master`, `salt_address`, and `salt_root_password`. |
+| `outputs.tf` | `salt_url`, `salt_master` and `salt_address`. |
 
 ## What it creates
 
@@ -75,21 +75,18 @@ the DNS record. If the address is not there yet, apply again.
   class, image, boot disk) have defaults.
 - `terraform.tfvars`, not in git: `cloud_admin_password`, the same value
   as in `terraform/cloud-admin/org`, and `avi_username` and
-  `avi_password`, the login of an Avi administrator. Copy the team's
+  `avi_password`, the login of an Avi administrator, and
+  `salt_root_password`, the lab's admin password. Copy the team's
   file.
 
-In GitHub the secrets are `CLOUD_ADMIN_PASSWORD`, `AVI_USERNAME`, and
-`AVI_PASSWORD`, in the environment `lab`. The workflow sets
+In GitHub the secrets are `CLOUD_ADMIN_PASSWORD`, `AVI_USERNAME`,
+`AVI_PASSWORD`, and `SALT_ROOT_PASSWORD`, in the environment `lab`. The workflow sets
 `TF_HTTP_PASSWORD` for you.
 
 ## Log in
 
 Open `https://salt.goad.gpu.set.lab`. The user is `root`. The password
-is an output:
-
-```sh
-terraform output -raw salt_root_password
-```
+is the lab's admin password, as for vCenter: `salt_root_password`.
 
 The certificate is self-signed. Minions use the name in `salt_master` as
 their master, on ports 4505 and 4506.

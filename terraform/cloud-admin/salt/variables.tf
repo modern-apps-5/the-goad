@@ -47,6 +47,12 @@ variable "avi_password" {
   sensitive   = true
 }
 
+variable "salt_root_password" {
+  description = "Password of the Salt UI's root user: the lab's admin password, as for vCenter. Set at install only: after a change, change it in the UI too, or replace the VM."
+  type        = string
+  sensitive   = true
+}
+
 variable "avi_dns_virtual_service" {
   type        = string
   description = "Avi's DNS virtual service, which serves goad.gpu.set.lab. The record is a static record on it."
