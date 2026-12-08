@@ -65,6 +65,11 @@ variable "vpc_name" {
   description = "Existing VPC for the AgentMinder namespace. The org's default VPC is named default-<region>."
 }
 
+variable "content_library_storage_policy" {
+  type        = string
+  description = "Storage policy of the infra-images content library, by its vSphere name, not its Kubernetes name."
+}
+
 variable "storage_class_name" {
   type        = string
   description = "Storage class for the AgentMinder namespace and cluster, by its Kubernetes name."
@@ -76,6 +81,19 @@ variable "service_engine_group_name" {
   type        = string
   description = "Name of the org's Avi Service Engine Group, which this root creates. terraform/platform-engineer names it too."
   default     = "goad-se-group"
+}
+
+# --- The infra VPC ---
+
+variable "infra_vpc_private_cidr" {
+  type        = string
+  description = "Private range of the cloud admin's infra VPC. Must not be NSX's transit gateway block, 172.31.0.0/16 in the lab."
+  default     = "172.29.0.0/16"
+}
+
+variable "vpc_connectivity_profile_name" {
+  type        = string
+  description = "The region's VPC connectivity profile, which the infra VPC attaches to. The org's default is default--<region>."
 }
 
 # --- AgentMinder: project, namespace, and cluster ---

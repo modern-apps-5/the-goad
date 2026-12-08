@@ -20,3 +20,10 @@ region_name        = "ans-cluster"
 zone_name          = "west-1"
 vpc_name           = "default-ans-cluster"
 storage_class_name = "mgmt-cl01-optimal-datastore-default-policy-autoraid"
+
+# The same storage policy by its vSphere name, for the infra-images content
+# library.
+content_library_storage_policy = "MGMT-cl01 - Optimal Datastore Default Policy - AutoRAID"
+
+# The region's VPC connectivity profile. The infra VPC attaches to it.
+vpc_connectivity_profile_name = "default--ans-cluster"

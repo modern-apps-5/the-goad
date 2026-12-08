@@ -7,7 +7,7 @@ images:
 
 | Workflow | What it runs |
 |---|---|
-| `cloud-admin` | Three jobs, in order: `org` runs `terraform/cloud-admin/org`, then `org-config` runs `terraform/cloud-admin/org-config`, then `agentminder` runs `terraform/cloud-admin/agentminder`. A fourth job, `ops`, runs `terraform/cloud-admin/ops` on its own, in parallel with `org`. Its only secret is `OPS_ADMIN_PASSWORD` |
+| `cloud-admin` | Jobs in order: `org` runs `terraform/cloud-admin/org`, then `org-config` runs `terraform/cloud-admin/org-config`, then `agentminder` runs `terraform/cloud-admin/agentminder`, and `salt` runs `terraform/cloud-admin/salt` after `org-config`, with the secrets `CLOUD_ADMIN_PASSWORD`, `AVI_USERNAME`, and `AVI_PASSWORD`. A further job, `ops`, runs `terraform/cloud-admin/ops` on its own, in parallel with `org`. Its only secret is `OPS_ADMIN_PASSWORD` |
 | `platform-engineer` | `terraform/platform-engineer` |
 | `agentic-ops` | `terraform/agentic-ops`. Needs the repository secrets `AGENTIC_OPS_AGENTMINDER_CLIENT_ID` and `AGENTIC_OPS_AGENTMINDER_CLIENT_SECRET`: see [its README](../terraform/agentic-ops/README.md) |
 | `security-admin` | `terraform/security-admin`. Its only secret besides the state token is `SECURITY_ADMIN_NSX_PASSWORD`. See [its README](../terraform/security-admin/README.md) |
