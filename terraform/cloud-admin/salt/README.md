@@ -40,7 +40,7 @@ Use `best-effort-medium` if the install runs out of memory. Change
 1. `terraform/cloud-admin/org` and `terraform/cloud-admin/org-config` are
    applied. `org-config` makes the infra namespace and the library
    `infra-images`.
-2. The image `rocky-9.8-cloud` is in the library `goad-images`. Run
+2. The image `rocky-9.8-cloud` is in `infra-images`. Run
    `scripts/rocky-image.sh` once.
 3. The installer ISO `salt-installer-8.18.4` is in `infra-images`.
    Download the installer tarball from the Broadcom Support Portal.

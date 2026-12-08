@@ -1,7 +1,8 @@
 # The cloud admin's own content library, for the installers of the cloud
-# admin's infra services: the VMware Salt installer ISO. It is kept apart
-# from the platform engineer's goad-images, but every namespace in the org
-# sees it, like goad-images.
+# admin's infra services: the Rocky image and the VMware Salt installer ISO.
+# It is kept apart from the platform engineer's goad-images because the
+# cloud admin's roots run first on a fresh deploy, before goad-images
+# exists. Every namespace in the org sees it, like goad-images.
 #
 # It cannot be limited to the cloud admin's namespaces:
 # - A namespace cannot name a library itself: VCF Automation refuses any

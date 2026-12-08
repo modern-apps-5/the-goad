@@ -1842,14 +1842,15 @@ Why `scripts/rocky-image.sh`: no RHEL-family distribution publishes a
 vSphere OVA. Rocky and Alma ship qcow2. Oracle's OLVM OVA holds a qcow2
 disk. The script converts the qcow2 to a streamOptimized VMDK and uploads
 it through the VCF Automation content library API, as the item
-`rocky-9.8-cloud` in `goad-images`. It is not in Terraform because the
+`rocky-9.8-cloud` in `infra-images`. It is not in Terraform because the
 lab runner has no `qemu-img`.
 
 Why a person seeds the installer: it is licensed software, so it cannot
 be in git. Once per release, `scripts/salt-installer-iso.sh` makes an ISO
 from the tarball and uploads it to `infra-images`. That is the cloud
-admin's library, apart from `goad-images`, but every namespace in the org
-sees it. It cannot be limited to the cloud admin's namespaces: VCF
+admin's library. It is apart from `goad-images` because the cloud admin's
+roots run first on a fresh deploy, before `goad-images` exists. Every
+namespace in the org sees it. It cannot be limited to the cloud admin's namespaces: VCF
 Automation refuses any content source override on class `small` ("One or
 more content libraries are not available"), even for `goad-images`, and a
 project-scoped library takes no ISO ("Invalid image type for project
