@@ -26,6 +26,8 @@ music-users-current:
     - name: /opt/music-users/current
     - target: {{ dir }}
     - force: True
+    # Swap the link with a rename, so it never points nowhere.
+    - atomic: True
     - require:
       - archive: music-users-code
 
