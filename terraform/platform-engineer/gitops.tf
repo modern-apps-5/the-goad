@@ -118,6 +118,17 @@ locals {
           "vault.hashicorp.com/agent-inject-template-catalog" = "{{ with secret \"${local.music_store_kv_path.catalog}\" }}{{ .Data.data.password }}{{ end }}"
         } } } }
       })
+      }, {
+      # The users VM's Salt token (gitops/music-store/users-vm.yaml).
+      target = { kind = "VirtualMachine", name = "music-users" }
+      patch = yamlencode({
+        apiVersion = "vmoperator.vmware.com/v1alpha5"
+        kind       = "VirtualMachine"
+        metadata = { name = "music-users", annotations = {
+          "vault.hashicorp.com/role"                              = local.music_store_namespace
+          "vault.hashicorp.com/agent-inject-secret-salt-autosign" = local.music_store_kv_path.salt
+        } }
+      })
     }]
     "music-store-platform" = [{
       target = { kind = "ClusterSecretStore", name = "secret-store" }

@@ -32,6 +32,7 @@ resource "random_id" "eapi_key" {
 # Appended to the name of RaaS's database.
 resource "random_uuid" "customer_id" {}
 
+
 # --- The installer's settings ---
 
 locals {
@@ -81,6 +82,23 @@ locals {
       cluster_id  = "saltmaster_cluster_1"
     }
   }
+
+  # The states come from git: gitfs reads salt/states on main of the-goad,
+  # which is public, so the master needs no key. sseapi (the Salt UI's
+  # file server) stays first, as Broadcom ships it. Salt merges master.d
+  # in name order, so the name sorts after raas.conf, which sets
+  # fileserver_backend too.
+  master_conf = yamlencode({
+    fileserver_backend = ["sseapi", "roots", "gitfs"]
+    gitfs_provider     = "pygit2"
+    gitfs_remotes = [{
+      (var.salt_states_repo.url) = [
+        { root = var.salt_states_repo.root },
+        { base = var.salt_states_repo.branch },
+      ]
+    }]
+    autosign_grains_dir = "/etc/salt/autosign_grains"
+  })
 
   cloud_config = {
     write_files = [
@@ -144,9 +162,45 @@ locals {
           touch /var/lib/install-salt.done
         EOT
       },
+      {
+        path        = "/etc/salt-install/zz-goad.conf"
+        permissions = "0644"
+        content     = local.master_conf
+      },
+      {
+        path        = "/etc/salt-install/goad_autosign"
+        permissions = "0600"
+        content     = var.salt_autosign_token
+      },
+      {
+        path        = "/usr/local/sbin/configure-salt"
+        permissions = "0700"
+        content     = <<-EOT
+          #!/bin/bash
+          # Points the master at the states in git and turns on autosign by
+          # grain. Runs on every cloud-init instance, after install-salt, so
+          # a new instanceID applies a change to the master's settings. The
+          # log is /var/log/configure-salt.log.
+          set -euo pipefail
+          exec >>/var/log/configure-salt.log 2>&1
+          # install-salt removes it at install, but a new instance writes it again.
+          rm -f /etc/salt-install/raas-root-password
+
+          salt-pip install 'pygit2==${var.pygit2_version}'
+          install -m 0644 /etc/salt-install/zz-goad.conf /etc/salt/master.d/zz-goad.conf
+          install -d -m 0700 /etc/salt/autosign_grains
+          install -m 0600 /etc/salt-install/goad_autosign /etc/salt/autosign_grains/goad_autosign
+          systemctl restart salt-master
+        EOT
+      },
     ]
-    runcmd = [["/usr/local/sbin/install-salt"]]
+    runcmd = [["/usr/local/sbin/install-salt"], ["/usr/local/sbin/configure-salt"]]
   }
+
+  # cloud-init runs again only for a new instance ID. It follows the
+  # master's settings, so a change to them runs configure-salt again at
+  # the VM's next restart. install-salt does nothing the second time.
+  salt_instance_id = "${var.salt_vm.name}-${substr(sha256(join("", [local.master_conf, var.salt_autosign_token, var.pygit2_version])), 0, 12)}"
 }
 
 resource "kubectl_manifest" "salt_bootstrap" {
@@ -214,6 +268,7 @@ resource "kubectl_manifest" "salt_vm" {
       }
       bootstrap = {
         cloudInit = {
+          instanceID     = local.salt_instance_id
           rawCloudConfig = { name = "${var.salt_vm.name}-bootstrap", key = "user-data" }
         }
       }
@@ -221,7 +276,9 @@ resource "kubectl_manifest" "salt_vm" {
   })
 
   # The image and the installer are read once, at create. A later change to
-  # the settings does not reinstall: replace the VM for that.
+  # the installer's settings does not reinstall: replace the VM for that.
+  # A change to the master's settings changes the instance ID, and applies
+  # at the VM's next restart (README).
   depends_on = [kubectl_manifest.salt_bootstrap]
 }
 

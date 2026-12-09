@@ -14,3 +14,8 @@ avi_password = "CHANGE-ME"
 
 # The Salt UI's root password: the lab's admin password, as for vCenter.
 salt_root_password = "CHANGE-ME"
+
+# Autosign token: a minion whose grain goad_autosign holds it is accepted
+# by itself. GitHub secret SALT_AUTOSIGN_TOKEN. The same value as
+# music_store_salt_autosign_token in terraform/platform-engineer.
+salt_autosign_token = "CHANGE-ME"

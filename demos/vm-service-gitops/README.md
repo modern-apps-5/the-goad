@@ -122,9 +122,12 @@ Tab 1, then tab 2.
 
 - `music-users`: PoweredOn, class `best-effort-small` (2 CPU, 4 GiB),
   image `ubuntu-24.04-cloud`.
-- `users-vm.yaml`: the same VM as YAML. The cloud-init that installs
-  the users service, the `VirtualMachine`, and the `VirtualMachineService`
-  that gives it a load balancer.
+- `users-vm.yaml`: the same VM as YAML. The cloud-init that installs the
+  Salt minion, the `VirtualMachine`, and the `VirtualMachineService` that
+  gives it a load balancer.
+- `salt/states/music-users`: how Salt runs the users service.
+  `release.yaml` names the release it runs, built from
+  `apps/music-store/users`.
 - Tab 4: log in as admin. That login is this VM.
 
 **Why**: nobody built this VM by hand. VM Service made it from git, the
@@ -215,8 +218,8 @@ kubectl --context "$STORE_CONTEXT" delete virtualmachine music-users --wait=fals
   with no restart.
 - The deleted VM: Argo CD marks `music-store` OutOfSync and makes a new
   `music-users` from git. In rehearsal: a new VM PoweredOn 18 s after
-  the delete, and the users service answering, installed again by
-  cloud-init, 52 s after it. Tab 1 shows the new VM.
+  the delete, and the users service answering, applied again by
+  Salt from the release in `salt/states/music-users/release.yaml`. Not rehearsed with Salt yet. Tab 1 shows the new VM.
 - Tab 4: the admin is logged out. The login tokens were on the old VM's
   disk.
 
@@ -323,8 +326,10 @@ synced nothing in `music-store` for 40 minutes. Pull requests #142 and
 
 - A resize in git is safe to merge any time. It takes effect at the next
   power off and on, not before.
-- A new version of the users service in the Secret takes effect only
-  with a new `instanceID` in the same commit, and a restart.
+- A new version of the users service is a commit to
+  `apps/music-store/users`. `music-users-release.yml` publishes a release
+  and opens a deploy pull request. Salt applies it within 5 minutes of the
+  merge, with no `instanceID` change and no restart.
 - A snapshot revert changes the VM's spec, which Argo CD then puts back
   to what git says.
 - The sync of a new commit runs all of `music-store`'s hooks, and they
@@ -363,9 +368,10 @@ demos/vm-service-gitops/check.sh "$STORE_CONTEXT" "$ARGO_CONTEXT"
 - **The VM stays off after the power off in step 4**: a sync was still
   running. `status.sh` says so. Argo CD puts `PoweredOn` back when the
   sync ends.
-- **A change to the cloud-init in `users-vm.yaml` does nothing**:
-  cloud-init runs once per `instanceID`. Change `instanceID` in the same
-  commit, then restart the VM.
+- **A change to the users service does nothing**: it is a commit to
+  `apps/music-store/users`, not to `users-vm.yaml`. It reaches the VM
+  within 5 minutes of merging the deploy pull request that
+  `music-users-release.yml` opens. No `instanceID` change, no restart.
 - **`check.sh` says a sync is running**, or a sync does not end:
   `status.sh` prints what the sync waits for. If it is a hook, such as
   `catalog-init`, look at its pod in `music-store-<suffix>`. Its
