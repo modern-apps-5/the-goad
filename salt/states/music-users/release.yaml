@@ -3,6 +3,6 @@
 # music-users-release.yml makes the release, then opens a deploy pull
 # request that sets these three. Merging it is the deploy. Do not edit by
 # hand. Null: no release yet, and the state installs nothing.
-version: null
-source: null
-sha256: null
+version: "dbff762548fd"
+source: "https://github.com/modern-apps-5/the-goad/releases/download/music-users-dbff762548fd/music-users-dbff762548fd.tar.gz"
+sha256: "2e0a55b5edfd53b1c2758d1659134bb322c283d120eebd7d766c4e560c9c25a9"
