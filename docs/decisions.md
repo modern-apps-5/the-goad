@@ -1940,8 +1940,11 @@ and `git` as the default `fileserver_backend` order, and names an
 external Git repository as a supported place for states. There is no
 VMware Salt Terraform provider and no API for `master.d`, so the master's
 settings stay in cloud-init. A new cloud-init script, `configure-salt`,
-writes them. It installs `pygit2`, pinned in `var.pygit2_version`, with
-`salt-pip`.
+writes them. The gitfs provider is `gitcli`, the system `git`, which
+`configure-salt` installs. Not `pygit2`: Salt 3008 tests it only in a
+version range with no wheel for the master's Python 3.14, and with
+`pygit2` 1.21 installed by `salt-pip` the master stopped starting once
+gitfs was in use (2026-12-09).
 
 Why autosign by grain: the master must accept the key of a VM that Argo CD
 makes, with no person at the Salt UI. The master's `autosign_grains_dir`
@@ -1994,8 +1997,7 @@ tenant can read the minion's arguments. It installs the latest Salt, with
 no pin to the master's version.
 
 Cost:
-- A change to the master's settings, the token, or `pygit2_version`
-  changes the salt VM's `cloudInit.instanceID`. It applies at the VM's
+- A change to the master's settings or the token changes the salt VM's `cloudInit.instanceID`. It applies at the VM's
   next restart, which is manual.
 - `sseapi` is first in the backend order. A file with the same path made
   in the Salt UI shadows git. Nobody creates `music-users/*` in the UI.

@@ -102,9 +102,3 @@ variable "salt_states_repo" {
   description = "The git repository gitfs serves states from. Public, so the master needs no credentials."
   default     = {}
 }
-
-variable "pygit2_version" {
-  type        = string
-  description = "pygit2, the gitfs provider, installed into the master's Python with salt-pip. Needs a wheel for that Python (3.14 in VMware Salt 8.18.4)."
-  default     = "1.21.0"
-}
