@@ -88,9 +88,13 @@ locals {
   # file server) stays first, as Broadcom ships it. Salt merges master.d
   # in name order, so the name sorts after raas.conf, which sets
   # fileserver_backend too.
+  #
+  # gitcli, the system git, and not pygit2: Salt 3008 tests pygit2 only up
+  # to a version range the master's Python 3.14 has no wheel for, and the
+  # master stopped starting with pygit2 1.21.
   master_conf = yamlencode({
     fileserver_backend = ["sseapi", "roots", "gitfs"]
-    gitfs_provider     = "pygit2"
+    gitfs_provider     = "gitcli"
     gitfs_remotes = [{
       (var.salt_states_repo.url) = [
         { root = var.salt_states_repo.root },
@@ -186,7 +190,8 @@ locals {
           # install-salt removes it at install, but a new instance writes it again.
           rm -f /etc/salt-install/raas-root-password
 
-          salt-pip install 'pygit2==${var.pygit2_version}'
+          # gitcli needs git 2.3.0 or newer.
+          dnf install -y git-core
           install -m 0644 /etc/salt-install/zz-goad.conf /etc/salt/master.d/zz-goad.conf
           install -d -m 0700 /etc/salt/autosign_grains
           install -m 0600 /etc/salt-install/goad_autosign /etc/salt/autosign_grains/goad_autosign
@@ -200,7 +205,7 @@ locals {
   # cloud-init runs again only for a new instance ID. It follows the
   # master's settings, so a change to them runs configure-salt again at
   # the VM's next restart. install-salt does nothing the second time.
-  salt_instance_id = "${var.salt_vm.name}-${substr(sha256(join("", [local.master_conf, var.salt_autosign_token, var.pygit2_version])), 0, 12)}"
+  salt_instance_id = "${var.salt_vm.name}-${substr(sha256(join("", [local.master_conf, var.salt_autosign_token])), 0, 12)}"
 }
 
 resource "kubectl_manifest" "salt_bootstrap" {
