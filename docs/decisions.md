@@ -1940,11 +1940,14 @@ and `git` as the default `fileserver_backend` order, and names an
 external Git repository as a supported place for states. There is no
 VMware Salt Terraform provider and no API for `master.d`, so the master's
 settings stay in cloud-init. A new cloud-init script, `configure-salt`,
-writes them. The gitfs provider is `gitcli`, the system `git`, which
-`configure-salt` installs. Not `pygit2`: Salt 3008 tests it only in a
-version range with no wheel for the master's Python 3.14, and with
-`pygit2` 1.21 installed by `salt-pip` the master stopped starting once
-gitfs was in use (2026-12-09).
+writes them. The gitfs provider is GitPython, which ships with the
+master, and runs the system `git`, which `configure-salt` installs. Not
+`pygit2`: with `pygit2` 1.21 installed by `salt-pip`, the master stopped
+starting once gitfs was in use. Not `gitcli`: in Salt 3008.5 it joins
+the remote's `root` to the path twice, so it lists the files but serves
+none. Both seen on 2026-12-09. `configure-salt` clears the gitfs cache
+at each run, because a cache from another provider fails gitfs at the
+master's start.
 
 Why autosign by grain: the master must accept the key of a VM that Argo CD
 makes, with no person at the Salt UI. The master's `autosign_grains_dir`
