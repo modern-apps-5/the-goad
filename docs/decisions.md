@@ -1959,7 +1959,10 @@ Why the token reaches the VM from Secret Store: every other GOAD secret
 lives there (decision 38). `terraform/platform-engineer/secrets.tf`
 writes the KeyValueSecret `music-store-salt`, key `autosign`, in the
 `music-store` Supervisor Namespace. The VM carries Broadcom's documented
-`vault.hashicorp.com` annotations and a volume named for the VM.
+`vault.hashicorp.com` annotations. Broadcom's documentation also
+declares a volume named for the VM, but the injector adds it itself
+(tested on 2026-12-09), and a volume in git would replace the list of
+volumes, which drops the boot disk VM Operator adds to it.
 `terraform/platform-engineer/gitops.tf` patches the role and the path
 with the generated namespace name, as it does for `catalog-init`. The
 injector makes a 1Mi PVC and a Job whose vSphere Pod writes the file

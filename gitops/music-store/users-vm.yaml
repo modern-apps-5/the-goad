@@ -7,8 +7,10 @@
 # because its grain goad_autosign holds the master's autosign token. The
 # token is not in git: terraform/platform-engineer writes it to Secret
 # Store, as the KeyValueSecret music-store-salt (decision 38). The
-# Supervisor's vault injector writes it to a small disk, the volume
-# music-users, and holds the VM off until it has. The file on it is the
+# Supervisor's vault injector writes it to a small disk, adds that disk
+# to spec.volumes itself (named for the VM), and holds the VM off until
+# it has. Not declared here: git setting spec.volumes would replace the
+# list, and drop the boot disk that VM Operator adds to it. The file on it is the
 # raw Vault response, not the template. The role and the path name the
 # generated Supervisor Namespace: terraform/platform-engineer/gitops.tf
 # patches them over SUPERVISOR_NAMESPACE. The minion
@@ -106,11 +108,6 @@ spec:
             touch /var/lib/install-salt-minion.done
         runcmd:
         - /usr/local/sbin/install-salt-minion
-  # The vault injector's disk. The name and the claim must be the VM's.
-  volumes:
-  - name: music-users
-    persistentVolumeClaim:
-      claimName: music-users
 ---
 apiVersion: vmoperator.vmware.com/v1alpha5
 kind: VirtualMachineService
