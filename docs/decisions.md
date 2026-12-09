@@ -1905,8 +1905,28 @@ can carry TCP and HTTP listeners together.
 The users VM `music-users` runs only the Salt minion from its cloud-init.
 The VMware Salt master of decision 57 serves the state
 `salt/states/music-users` to it. The platform engineer owns that state.
-A change to the users service is a commit to it, and it reaches the VM
-within 5 minutes.
+
+The state does not hold the service's code. The developer writes it in
+`apps/music-store/users`, as for the other services (decision 48). On a
+push to `main` that changes it, the workflow `music-users-release.yml`
+packs the directory into a tarball and publishes it as the GitHub
+Release `music-users-<commit>`. Then it opens a deploy pull request that
+sets the release's version, URL and sha256 in
+`salt/states/music-users/release.yaml`. Merging it is the deploy, and the
+minion applies it within 5 minutes. Salt's `archive.extracted` checks the
+hash. Each release extracts to its own directory, and
+`/opt/music-users/current` points to the one in `release.yaml`, so a
+rollback is a revert of that pull request.
+
+Why a release artifact, not the code in the state: a state that holds
+the code mixes the developer's change with the platform engineer's, and
+nothing versions what runs. Not a Git checkout on the VM: it needs git
+on the VM and ships the whole repository. Not Harbor, next to the
+images: Salt cannot pull an OCI artifact, so the VM would need `oras`,
+the lab CA and a pull login. The repository is public, so the VM
+downloads the release with no credentials. Tested on 2026-12-09: the
+master downloads GitHub Release assets, and `archive.extracted`
+unpacks the workflow's tarball.
 
 The master reads the state from this repository with gitfs. Its settings
 are in `/etc/salt/master.d/zz-goad.conf`: `fileserver_backend` is
@@ -1984,6 +2004,10 @@ Cost:
 - One more GitHub secret, `SALT_AUTOSIGN_TOKEN`, made by a person once.
   Both roots must get the same value. A new value needs the salt VM's
   restart and a new users VM.
+- Releases pile up on GitHub and in `/opt/music-users/releases`. Nothing
+  prunes them.
+- Until the first deploy pull request merges, `release.yaml` names no
+  release, and the VM runs no users service.
 - Rebuilding the users VM is slower than a cloud-init install alone: the
   injector holds the VM off about 2 minutes, then the minion installs and
   runs a highstate. Not measured end to end yet.

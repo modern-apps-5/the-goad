@@ -1,0 +1,8 @@
+# The release of the users service that the VM runs: a tarball of
+# apps/music-store/users, a GitHub Release asset. The workflow
+# music-users-release.yml makes the release, then opens a deploy pull
+# request that sets these three. Merging it is the deploy. Do not edit by
+# hand. Null: no release yet, and the state installs nothing.
+version: null
+source: null
+sha256: null

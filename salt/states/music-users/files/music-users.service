@@ -2,7 +2,7 @@
 Description=Metal Music Store users
 After=network-online.target
 [Service]
-ExecStart=/usr/bin/python3 /opt/music-users/users_http.py
+ExecStart=/usr/bin/python3 /opt/music-users/current/users_http.py
 Restart=always
 [Install]
 WantedBy=multi-user.target

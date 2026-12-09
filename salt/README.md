@@ -9,7 +9,7 @@ The platform engineer owns these states.
 | Path | What it is |
 |---|---|
 | `states/top.sls` | Which minion gets which state. |
-| `states/music-users/` | The users service of the music store: `init.sls`, the Python service, and its systemd unit. |
+| `states/music-users/` | The users service of the music store: `init.sls`, its systemd unit, and `release.yaml`, the release it runs. |
 
 ## How a minion gets a state
 
@@ -18,6 +18,12 @@ The platform engineer owns these states.
 `top.sls` entry and a role.
 
 ## How a change reaches a VM
+
+The states hold no application code. The users service's code is in
+`apps/music-store/users`. A push to `main` there makes
+`music-users-release.yml` publish a GitHub Release and open a deploy pull
+request that sets `states/music-users/release.yaml`. Do not edit that
+file by hand.
 
 Merge to `main`. The master reads git. Each minion runs `state.apply` at
 start and every 5 minutes, so the change arrives within 5 minutes. No VM

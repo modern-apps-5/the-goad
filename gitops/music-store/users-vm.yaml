@@ -1,7 +1,8 @@
 # Users for the shop. A VM Service VM, owned by the platform engineer.
 #
-# Salt runs the users service, from salt/states/music-users in this repo
-# (decision 58). cloud-init here only installs the Salt minion and points
+# Salt runs the users service (decision 58): the state is
+# salt/states/music-users in this repo, the code a release of
+# apps/music-store/users. cloud-init here only installs the Salt minion and points
 # it at the cloud admin's Salt master. The master accepts the minion's key
 # because its grain goad_autosign holds the master's autosign token. The
 # token is not in git: terraform/platform-engineer writes it to Secret

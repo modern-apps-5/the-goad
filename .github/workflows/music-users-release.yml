@@ -1,0 +1,122 @@
+# The users service's release (decision 58). The developer only changes
+# code under apps/music-store/users; the VM music-users runs it with Salt.
+#
+# On a push to main that changes apps/music-store/users, except Markdown,
+# it packs the directory into a tarball and publishes it as the GitHub
+# Release music-users-<commit>. Then it pushes a branch that sets the
+# release in salt/states/music-users/release.yaml, and a second job opens
+# the pull request for it. Merging that pull request is the deploy: the
+# minion picks it up within 5 minutes. Building is not deploying.
+#
+# All on GitHub's runner: the repository is public, so nothing here needs
+# the lab. Only the second job may open pull requests (decision 55).
+name: music-users-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/music-store/users/**
+      - "!**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: music-users-release
+  cancel-in-progress: false
+
+env:
+  APP_DIR: apps/music-store/users
+  RELEASE_FILE: salt/states/music-users/release.yaml
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      branch: ${{ steps.branch.outputs.branch }}
+      version: ${{ steps.pack.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pack
+        id: pack
+        run: |
+          set -euo pipefail
+          version="${GITHUB_SHA::12}"
+          asset="music-users-${version}.tar.gz"
+          tar -C "$APP_DIR" --exclude='*.md' --sort=name --owner=0 --group=0 \
+            -czf "$RUNNER_TEMP/$asset" .
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "asset=${asset}" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/$asset" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.pack.outputs.version }}
+          ASSET: ${{ steps.pack.outputs.asset }}
+        run: |
+          gh release create "music-users-${VERSION}" "$RUNNER_TEMP/$ASSET" \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "music-users ${VERSION}" \
+            --notes "The users service from ${GITHUB_SHA}, for the VM music-users."
+
+      - name: Push the deploy branch
+        id: branch
+        env:
+          VERSION: ${{ steps.pack.outputs.version }}
+          SOURCE: https://github.com/${{ github.repository }}/releases/download/music-users-${{ steps.pack.outputs.version }}/${{ steps.pack.outputs.asset }}
+          SHA256: ${{ steps.pack.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          path = os.environ["RELEASE_FILE"]
+          text = open(path).read()
+          for key, env in (("version", "VERSION"), ("source", "SOURCE"), ("sha256", "SHA256")):
+              # Quoted: a commit prefix such as 1e5... would read as a number.
+              text, n = re.subn(rf"(?m)^{key}: .*$", f'{key}: "{os.environ[env]}"', text)
+              assert n == 1, key
+          open(path, "w").write(text)
+          PY
+          branch="music-users-release/${VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -qam "Deploy the users service ${VERSION}."
+          git push -q origin "$branch"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## music-users ${VERSION}"
+            echo "- ${SOURCE}"
+            echo "- sha256 \`${SHA256}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # No checkout: the only job whose token may open a pull request.
+  pull-request:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Open the deploy pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.release.outputs.branch }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          gh pr create -R "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "Deploy the users service ${VERSION}" \
+            --body "Sets the users service release to \`music-users-${VERSION}\`, packed from ${GITHUB_SHA}.
+
+          Merging this deploys it: the Salt minion on the VM music-users applies it within 5 minutes."
