@@ -155,6 +155,10 @@ less often than every six minutes. Then the terminal.
   best-effort-medium`.
 - The terminal: `class best-effort-medium wanted, best-effort-small
   applied (waits for a power cycle: ClassNameChanged)`.
+- Tab 1: the VM's **VM Class** section already says `best-effort-medium`,
+  2 vCPUs, 8 GiB. That is the class asked for, not what runs: the VM
+  still has 4 GiB until step 4. `free -h` in the web console, or the
+  VM's memory in vCenter, shows what runs.
 - Tab 4: the admin login still works. Nothing restarted.
 - The terminal: `sync running since ...` while Argo CD runs the
   Application's hooks, `catalog-endpoints`, `catalog-init` and
