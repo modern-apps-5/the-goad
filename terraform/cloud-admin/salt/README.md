@@ -34,7 +34,7 @@ applied. See [decision 57](../../../docs/decisions.md).
 - The master's settings in `/etc/salt/master.d/zz-goad.conf`, written by
   the cloud-init script `configure-salt`: gitfs from
   `https://github.com/modern-apps-5/the-goad.git` (root `salt/states`,
-  branch `main`, provider `gitcli`, the system `git`), and autosign by
+  branch `main`, provider GitPython, with the system `git`), and autosign by
   grain. See [decision 58](../../../docs/decisions.md).
 - The autosign token, `salt_autosign_token`, in
   `/etc/salt/autosign_grains/goad_autosign`. It is the GitHub secret

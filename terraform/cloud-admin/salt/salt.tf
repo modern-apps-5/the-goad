@@ -89,12 +89,13 @@ locals {
   # in name order, so the name sorts after raas.conf, which sets
   # fileserver_backend too.
   #
-  # gitcli, the system git, and not pygit2: Salt 3008 tests pygit2 only up
-  # to a version range the master's Python 3.14 has no wheel for, and the
-  # master stopped starting with pygit2 1.21.
+  # GitPython, which ships with the master and runs the system git. Not
+  # pygit2: the master stopped starting with pygit2 1.21 from salt-pip.
+  # Not gitcli: in Salt 3008.5 it joins root to the path twice, so it
+  # lists files but serves none.
   master_conf = yamlencode({
     fileserver_backend = ["sseapi", "roots", "gitfs"]
-    gitfs_provider     = "gitcli"
+    gitfs_provider     = "gitpython"
     gitfs_remotes = [{
       (var.salt_states_repo.url) = [
         { root = var.salt_states_repo.root },
@@ -190,12 +191,16 @@ locals {
           # install-salt removes it at install, but a new instance writes it again.
           rm -f /etc/salt-install/raas-root-password
 
-          # gitcli needs git 2.3.0 or newer.
+          # GitPython runs the system git.
           dnf install -y git-core
           install -m 0644 /etc/salt-install/zz-goad.conf /etc/salt/master.d/zz-goad.conf
           install -d -m 0700 /etc/salt/autosign_grains
           install -m 0600 /etc/salt-install/goad_autosign /etc/salt/autosign_grains/goad_autosign
-          systemctl restart salt-master
+          # A cache made by another provider or remote fails gitfs at the
+          # master's start. Salt's docs say to clear it when these change.
+          systemctl stop salt-master
+          rm -rf /var/cache/salt/master/gitfs
+          systemctl start salt-master
         EOT
       },
     ]
