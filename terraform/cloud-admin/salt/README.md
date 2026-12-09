@@ -13,9 +13,9 @@ applied. See [decision 57](../../../docs/decisions.md).
 | File | What it creates |
 |---|---|
 | `providers.tf` | Reads the state of `org-config`, gets the infra namespace's kubeconfig, and configures the Kubernetes providers with it. |
-| `salt.tf` | The passwords, the bootstrap Secret, the VM, the VirtualMachineService, and the wait for the load balancer address. |
+| `salt.tf` | The passwords, the bootstrap Secret (with `configure-salt` and the autosign token), the VM, the VirtualMachineService, and the wait for the load balancer address. |
 | `avi-dns.tf` | The static DNS record for `salt_hostname` on Avi's DNS virtual service. |
-| `outputs.tf` | `salt_url`, `salt_master` and `salt_address`. |
+| `outputs.tf` | `salt_url`, `salt_master`, and `salt_address`. |
 
 ## What it creates
 
@@ -31,6 +31,15 @@ applied. See [decision 57](../../../docs/decisions.md).
   and 4506.
 - A static A record for `salt.goad.gpu.set.lab` on Avi's DNS virtual
   service. The record points at the load balancer's address.
+- The master's settings in `/etc/salt/master.d/zz-goad.conf`, written by
+  the cloud-init script `configure-salt`: gitfs from
+  `https://github.com/modern-apps-5/the-goad.git` (root `salt/states`,
+  branch `main`, `pygit2` from `var.pygit2_version`), and autosign by
+  grain. See [decision 58](../../../docs/decisions.md).
+- The autosign token, `salt_autosign_token`, in
+  `/etc/salt/autosign_grains/goad_autosign`. It is the GitHub secret
+  `SALT_AUTOSIGN_TOKEN`. `terraform/platform-engineer` writes the same
+  value to Secret Store, as `music-store-salt`, for the users VM.
 
 Use `best-effort-medium` if the install runs out of memory. Change
 `salt_vm.class`, and replace the VM.
@@ -76,11 +85,14 @@ the DNS record. If the address is not there yet, apply again.
 - `terraform.tfvars`, not in git: `cloud_admin_password`, the same value
   as in `terraform/cloud-admin/org`, and `avi_username` and
   `avi_password`, the login of an Avi administrator, and
-  `salt_root_password`, the lab's admin password. Copy the team's
+  `salt_root_password`, the lab's admin password, and
+  `salt_autosign_token`, the same value as in
+  `terraform/platform-engineer`. Copy the team's
   file.
 
 In GitHub the secrets are `CLOUD_ADMIN_PASSWORD`, `AVI_USERNAME`,
-`AVI_PASSWORD`, and `SALT_ROOT_PASSWORD`, in the environment `lab`. The workflow sets
+`AVI_PASSWORD`, `SALT_ROOT_PASSWORD`, and `SALT_AUTOSIGN_TOKEN`, in the
+environment `lab`. The workflow sets
 `TF_HTTP_PASSWORD` for you.
 
 ## Log in
@@ -109,6 +121,29 @@ password is still there, the install did not finish: read the log.
 ```sh
 dig +short salt.goad.gpu.set.lab   # the same as: terraform output salt_address
 ```
+
+## Change the master's settings
+
+The settings in `zz-goad.conf`, the autosign token, and `pygit2_version`
+set the VM's `cloudInit.instanceID`. A change applies at the next restart
+of the VM. Restart it in the infra namespace:
+
+```sh
+kubectl patch virtualmachine salt --type merge -p '{"spec":{"nextRestartTime":"now"}}'
+```
+
+cloud-init runs again, about 2.5 minutes after the request.
+`install-salt` does nothing the second time. Then check, on the VM:
+
+```sh
+sudo tail /var/log/configure-salt.log
+sudo salt-run fileserver.file_list | grep music-users
+sudo salt-key -L
+```
+
+`sseapi` is first in the fileserver order. Do not make files under
+`music-users/` in the Salt UI: they would shadow git. Keys of deleted
+minions stay in `salt-key -L`. Delete them in the Salt UI.
 
 ## Licensing
 

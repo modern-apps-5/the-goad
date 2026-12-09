@@ -57,6 +57,8 @@ jobs:
       TF_VAR_goad_ca_key: ${{ secrets.GOAD_CA_KEY }}
       TF_VAR_music_store_db_password: ${{ secrets.MUSIC_STORE_DB_PASSWORD }}
       TF_VAR_music_store_chat_api_key: ${{ secrets.MUSIC_STORE_CHAT_API_KEY }}
+      # The Salt master's autosign token. Same value as in cloud-admin.
+      TF_VAR_music_store_salt_autosign_token: ${{ secrets.SALT_AUTOSIGN_TOKEN }}
       TF_VAR_incident_qwen_api_key: ${{ secrets.INCIDENT_QWEN_API_KEY }}
       TF_VAR_kagent_qwen_api_key: ${{ secrets.KAGENT_QWEN_API_KEY }}
       TF_VAR_incident_k8s_token: ${{ secrets.INCIDENT_K8S_TOKEN }}

@@ -1,9 +1,19 @@
 # Users for the shop. A VM Service VM, owned by the platform engineer.
 #
-# No namespace: Argo CD applies this with the Application
-# music-store into the music-store Supervisor Namespace, the one
-# Terraform created for the org. The Service name is users-service, which is
-# the name the shop already calls.
+# Salt runs the users service, from salt/states/music-users in this repo
+# (decision 58). cloud-init here only installs the Salt minion and points
+# it at the cloud admin's Salt master. The master accepts the minion's key
+# because its grain goad_autosign holds the master's autosign token. The
+# token is not in git: terraform/platform-engineer writes it to Secret
+# Store, as the KeyValueSecret music-store-salt (decision 38). The
+# Supervisor's vault injector writes it to a small disk, the volume
+# music-users, and holds the VM off until it has. The file on it is the
+# raw Vault response, not the template. The role and the path name the
+# generated Supervisor Namespace: terraform/platform-engineer/gitops.tf
+# patches them over SUPERVISOR_NAMESPACE. The minion
+# applies its states at every start and every 5 minutes, so a deleted VM
+# comes back the same, and a change to the state in git reaches the VM
+# within 5 minutes.
 #
 # imageName is the display name of a VirtualMachineImage in that
 # namespace. VM Operator resolves a display name.
@@ -12,145 +22,6 @@
 # namespace in the org. className must be among vm_class_names of
 # terraform/cloud-admin/org. className and storageClass are the
 # Supervisor's names, not an organization name.
-apiVersion: v1
-kind: Secret
-metadata:
-  name: music-users-bootstrap
-  annotations:
-    argocd.argoproj.io/sync-wave: "0"
-type: Opaque
-stringData:
-  user-data: |
-    #cloud-config
-    write_files:
-    - path: /opt/music-users/users_http.py
-      permissions: "0755"
-      content: |
-        """Users service for the VM Service guest. Python standard library only.
-
-        Same routes as users-service/app.py: /health, /api/login, /api/logout, /api/verify.
-        Admin is admin / admin. Shoppers do not get accounts.
-        """
-
-        import json
-        import os
-        import secrets
-        import sqlite3
-        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-        DB_PATH = os.environ.get("USERS_DB_PATH", "/var/lib/music-users/users.db")
-        ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
-        ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin")
-        PORT = int(os.environ.get("PORT", "5003"))
-
-
-        def db():
-            os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-            conn = sqlite3.connect(DB_PATH)
-            conn.row_factory = sqlite3.Row
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS tokens (
-                    token TEXT PRIMARY KEY,
-                    username TEXT NOT NULL,
-                    role TEXT NOT NULL
-                )
-                """
-            )
-            return conn
-
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, fmt, *args):
-                return
-
-            def _json(self, code, obj):
-                raw = json.dumps(obj).encode()
-                self.send_response(code)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(raw)))
-                self.end_headers()
-                self.wfile.write(raw)
-
-            def _body(self):
-                length = int(self.headers.get("Content-Length") or 0)
-                if length <= 0:
-                    return {}
-                try:
-                    return json.loads(self.rfile.read(length).decode() or "{}")
-                except json.JSONDecodeError:
-                    return {}
-
-            def do_GET(self):
-                if self.path.split("?", 1)[0] == "/health":
-                    self._json(200, {"status": "ok", "service": "users"})
-                    return
-                self._json(404, {"error": "not found"})
-
-            def do_POST(self):
-                path = self.path.split("?", 1)[0]
-                payload = self._body()
-                if path == "/api/login":
-                    username = payload.get("username") or ""
-                    password = payload.get("password") or ""
-                    if username != ADMIN_USER or password != ADMIN_PASSWORD:
-                        self._json(401, {"success": False, "error": "Login failed"})
-                        return
-                    token = secrets.token_hex(16)
-                    with db() as conn:
-                        conn.execute(
-                            "INSERT INTO tokens (token, username, role) VALUES (?, ?, ?)",
-                            (token, username, "admin"),
-                        )
-                        conn.commit()
-                    self._json(200, {
-                        "success": True,
-                        "token": token,
-                        "user": {"username": username, "role": "admin"},
-                    })
-                    return
-                if path == "/api/logout":
-                    token = payload.get("token") or ""
-                    with db() as conn:
-                        conn.execute("DELETE FROM tokens WHERE token = ?", (token,))
-                        conn.commit()
-                    self._json(200, {"success": True})
-                    return
-                if path == "/api/verify":
-                    token = payload.get("token") or ""
-                    with db() as conn:
-                        row = conn.execute(
-                            "SELECT username, role FROM tokens WHERE token = ?", (token,)
-                        ).fetchone()
-                    if row is None:
-                        self._json(200, {"valid": False})
-                        return
-                    self._json(200, {
-                        "valid": True,
-                        "user": {"username": row["username"], "role": row["role"]},
-                    })
-                    return
-                self._json(404, {"error": "not found"})
-
-
-        if __name__ == "__main__":
-            ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
-    - path: /etc/systemd/system/music-users.service
-      permissions: "0644"
-      content: |
-        [Unit]
-        Description=Metal Music Store users
-        After=network-online.target
-        [Service]
-        ExecStart=/usr/bin/python3 /opt/music-users/users_http.py
-        Restart=always
-        [Install]
-        WantedBy=multi-user.target
-    runcmd:
-    - mkdir -p /var/lib/music-users
-    - systemctl daemon-reload
-    - systemctl enable --now music-users.service
----
 apiVersion: vmoperator.vmware.com/v1alpha5
 kind: VirtualMachine
 metadata:
@@ -159,6 +30,10 @@ metadata:
     app: users-service
   annotations:
     argocd.argoproj.io/sync-wave: "0"
+    vault.hashicorp.com/agent-inject: "true"
+    vault.hashicorp.com/agent-image: quay.io/openbao/openbao:2.4.4
+    vault.hashicorp.com/role: SUPERVISOR_NAMESPACE
+    vault.hashicorp.com/agent-inject-secret-salt-autosign: secret/data/SUPERVISOR_NAMESPACE/music-store-salt
 spec:
   className: best-effort-small
   imageName: ubuntu-24.04-cloud
@@ -166,10 +41,75 @@ spec:
   powerState: PoweredOn
   bootstrap:
     cloudInit:
-      instanceID: music-users-1
-      rawCloudConfig:
-        name: music-users-bootstrap
-        key: user-data
+      instanceID: music-users-2
+      cloudConfig:
+        write_files:
+        - path: /etc/apt/sources.list.d/salt.sources
+          permissions: "0644"
+          content: |
+            Types: deb
+            URIs: https://packages.broadcom.com/artifactory/saltproject-deb
+            Suites: stable
+            Components: main
+            Signed-By: /etc/apt/keyrings/salt-archive-keyring.pgp
+        - path: /etc/salt/minion.d/goad.conf
+          permissions: "0644"
+          content: |
+            master: salt.goad.gpu.set.lab
+            autosign_grains:
+              - goad_autosign
+            startup_states: highstate
+            schedule:
+              highstate:
+                function: state.apply
+                minutes: 5
+        - path: /usr/local/sbin/install-salt-minion
+          permissions: "0700"
+          content: |
+            #!/bin/bash
+            # Installs the Salt minion, once. The log is
+            # /var/log/install-salt-minion.log.
+            set -euo pipefail
+            exec >>/var/log/install-salt-minion.log 2>&1
+            [ -f /var/lib/install-salt-minion.done ] && exit 0
+
+            # A new VM gets a new ID, so its new key never meets the key of
+            # the VM it replaces. The master matches the role grain, not the ID.
+            echo "music-users-$(cut -c1-8 /sys/class/dmi/id/product_uuid | tr 'A-Z' 'a-z')" > /etc/salt/minion_id
+
+            # The token. The injector's disk is the one unmounted ext4
+            # filesystem with the file salt-autosign.
+            install -d -m 0700 /mnt/secret-store
+            for dev in $(lsblk -nrpo NAME,FSTYPE,MOUNTPOINT | awk '$2 == "ext4" && $3 == "" {print $1}'); do
+              mount -o ro "$dev" /mnt/secret-store || continue
+              [ -f /mnt/secret-store/salt-autosign ] && break
+              umount /mnt/secret-store
+            done
+            token=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["data"]["data"]["autosign"])' \
+              /mnt/secret-store/salt-autosign)
+            umount /mnt/secret-store
+            install -m 0600 /dev/stdin /etc/salt/grains <<GRAINS
+            role: music-users
+            goad_autosign: ${token}
+            GRAINS
+
+            # The master is VMware Salt 8.18.4, Salt 3008.5. A minion must not
+            # be newer than its master.
+            install -d -m 0755 /etc/apt/keyrings
+            curl -fsSL https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \
+              -o /etc/apt/keyrings/salt-archive-keyring.pgp
+            apt-get update
+            apt-get install -y salt-minion=3008.5 salt-common=3008.5
+            apt-mark hold salt-minion salt-common
+            systemctl enable --now salt-minion
+            touch /var/lib/install-salt-minion.done
+        runcmd:
+        - /usr/local/sbin/install-salt-minion
+  # The vault injector's disk. The name and the claim must be the VM's.
+  volumes:
+  - name: music-users
+    persistentVolumeClaim:
+      claimName: music-users
 ---
 apiVersion: vmoperator.vmware.com/v1alpha5
 kind: VirtualMachineService

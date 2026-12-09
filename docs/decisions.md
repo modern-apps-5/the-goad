@@ -1899,3 +1899,95 @@ Cost:
 Look again if: Broadcom ships an OVA or a supported distribution for
 Salt 8.18, Supervisor L4 Services get names from Avi DNS, or a Gateway
 can carry TCP and HTTP listeners together.
+
+## 58. Salt applies the users service, from git through gitfs on the cloud admin's master
+
+The users VM `music-users` runs only the Salt minion from its cloud-init.
+The VMware Salt master of decision 57 serves the state
+`salt/states/music-users` to it. The platform engineer owns that state.
+A change to the users service is a commit to it, and it reaches the VM
+within 5 minutes.
+
+The master reads the state from this repository with gitfs. Its settings
+are in `/etc/salt/master.d/zz-goad.conf`: `fileserver_backend` is
+`sseapi`, `roots`, `gitfs`; the gitfs remote is
+`https://github.com/modern-apps-5/the-goad.git`, root `salt/states`,
+branch `main`. The repository is public, so gitfs needs no credentials.
+gitfs only reads. Nothing writes back to git.
+
+Why gitfs: Broadcom's VMware Salt documentation lists `sseapi`, `roots`
+and `git` as the default `fileserver_backend` order, and names an
+external Git repository as a supported place for states. There is no
+VMware Salt Terraform provider and no API for `master.d`, so the master's
+settings stay in cloud-init. A new cloud-init script, `configure-salt`,
+writes them. It installs `pygit2`, pinned in `var.pygit2_version`, with
+`salt-pip`.
+
+Why autosign by grain: the master must accept the key of a VM that Argo CD
+makes, with no person at the Salt UI. The master's `autosign_grains_dir`
+holds the file `goad_autosign`, which holds the token. The token is the
+GitHub secret `SALT_AUTOSIGN_TOKEN`, which goes to the Salt root as
+`salt_autosign_token` and to the platform engineer's root as
+`music_store_salt_autosign_token`, as every other shared secret here does.
+Neither root reads the other's state. The minion sends its grain `goad_autosign`. If it matches, the
+master accepts the key.
+
+Why the token reaches the VM from Secret Store: every other GOAD secret
+lives there (decision 38). `terraform/platform-engineer/secrets.tf`
+writes the KeyValueSecret `music-store-salt`, key `autosign`, in the
+`music-store` Supervisor Namespace. The VM carries Broadcom's documented
+`vault.hashicorp.com` annotations and a volume named for the VM.
+`terraform/platform-engineer/gitops.tf` patches the role and the path
+with the generated namespace name, as it does for `catalog-init`. The
+injector makes a 1Mi PVC and a Job whose vSphere Pod writes the file
+`salt-autosign` to it, holds the VM off until the Job succeeds, deletes
+the Job, and attaches the PVC. The guest sees an unmounted ext4 disk.
+The file is the raw Vault response: the injector ignores the template
+annotation, so `install-salt-minion` mounts the disk read-only and reads
+`.data.data.autosign` with `python3`. Needs Secret Store 9.1.2 or later:
+on 9.1.1 the Job's image came from an internal Broadcom registry that
+does not resolve in the lab. Tested on 2026-12-09 on 9.1.2 with a
+throwaway VM: the Job finished, the VM powered on about 2 minutes later,
+read the file, and reached the master on 4505 and 4506 and Broadcom's apt
+repository.
+
+Not a plain Secret read by VM Service's structured `cloudConfig`, which
+also works (tested the same day): it would be the one GOAD secret in
+etcd instead of OpenBao. Not ESO: it runs in the VKS cluster and cannot
+write a Secret in the Supervisor Namespace.
+
+Why a minion ID from the BIOS UUID: the ID is `music-users-` and the first
+8 characters of the UUID. A VM that Argo CD makes again gets a new key and
+never collides with the old one.
+
+Why the minion is pinned to 3008.5: a minion must not be newer than its
+master, and the master is 3008.5. The package is held.
+
+Why cloud-init installs the minion and not VMware Tools' Salt Minion
+component: on Ubuntu, `open-vm-tools` ships only the component manager
+plugin. The installer, `svtminion.sh`, is the separate package
+`open-vm-tools-salt-minion`, and it downloads Salt at boot as apt does.
+The component is turned on with the guest variable
+`guestinfo./vmware.components.salt_minion.desiredstate`, which VM Service
+tenants cannot set; only a VM class's `extraConfig` could, where every
+tenant can read the minion's arguments. It installs the latest Salt, with
+no pin to the master's version.
+
+Cost:
+- A change to the master's settings, the token, or `pygit2_version`
+  changes the salt VM's `cloudInit.instanceID`. It applies at the VM's
+  next restart, which is manual.
+- `sseapi` is first in the backend order. A file with the same path made
+  in the Salt UI shadows git. Nobody creates `music-users/*` in the UI.
+- The keys of deleted VMs stay in the master's accepted list. Someone
+  deletes them in the Salt UI.
+- One more GitHub secret, `SALT_AUTOSIGN_TOKEN`, made by a person once.
+  Both roots must get the same value. A new value needs the salt VM's
+  restart and a new users VM.
+- Rebuilding the users VM is slower than a cloud-init install alone: the
+  injector holds the VM off about 2 minutes, then the minion installs and
+  runs a highstate. Not measured end to end yet.
+
+Look again if: VMware Salt gets an API or a Terraform provider for the
+master's settings, the repository becomes private, or the master moves to
+a Salt version that gitfs does not support.

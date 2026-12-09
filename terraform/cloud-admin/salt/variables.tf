@@ -53,6 +53,12 @@ variable "salt_root_password" {
   sensitive   = true
 }
 
+variable "salt_autosign_token" {
+  type        = string
+  description = "The master accepts a minion's key by itself when the minion's grain goad_autosign holds this value (autosign_grains). GitHub secret SALT_AUTOSIGN_TOKEN, the same value as music_store_salt_autosign_token in terraform/platform-engineer. Applies at the salt VM's next restart."
+  sensitive   = true
+}
+
 variable "avi_dns_virtual_service" {
   type        = string
   description = "Avi's DNS virtual service, which serves goad.gpu.set.lab. The record is a static record on it."
@@ -85,4 +91,20 @@ variable "salt_installer_image" {
 variable "storage_class_name" {
   type        = string
   description = "Storage class for the VM, by its Kubernetes name."
+}
+
+variable "salt_states_repo" {
+  type = object({
+    url    = optional(string, "https://github.com/modern-apps-5/the-goad.git")
+    root   = optional(string, "salt/states")
+    branch = optional(string, "main")
+  })
+  description = "The git repository gitfs serves states from. Public, so the master needs no credentials."
+  default     = {}
+}
+
+variable "pygit2_version" {
+  type        = string
+  description = "pygit2, the gitfs provider, installed into the master's Python with salt-pip. Needs a wheel for that Python (3.14 in VMware Salt 8.18.4)."
+  default     = "1.21.0"
 }
