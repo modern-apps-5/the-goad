@@ -33,6 +33,9 @@ metadata:
     app: users-service
   annotations:
     argocd.argoproj.io/sync-wave: "0"
+    # Server-side apply: Argo CD owns only the fields set here, so a sync
+    # leaves spec.volumes, which VM Operator and the vault injector fill, alone.
+    argocd.argoproj.io/sync-options: ServerSideApply=true
     vault.hashicorp.com/agent-inject: "true"
     vault.hashicorp.com/agent-image: quay.io/openbao/openbao:2.4.4
     vault.hashicorp.com/role: SUPERVISOR_NAMESPACE
