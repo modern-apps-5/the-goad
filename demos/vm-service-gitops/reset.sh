@@ -66,8 +66,15 @@ wait_for "Argo CD: $VM wants $CLASS" 600 wanted_back || {
 if [[ $(vm_field '{.status.class.name}') != "$CLASS" ]]; then
   echo "$VM runs with $(vm_field '{.status.class.name}'): power cycling it to apply $CLASS."
   store patch virtualmachine "$VM" --type merge -p '{"spec":{"powerState":"PoweredOff"}}' >/dev/null
-  powered_off() { [[ $(vm_field '{.status.powerState}') == PoweredOff ]]; }
-  wait_for "$VM: powered off" 600 powered_off
+  # Argo CD's self-heal powers it on again within seconds, so the VM can
+  # be off for less time than one poll. Either is the power cycle: seen
+  # off, or already on again at the new class.
+  power_cycled() {
+    [[ $(vm_field '{.status.powerState}') == PoweredOff ||
+      $(vm_field '{.status.class.name}') == "$CLASS" ]]
+  }
+  wait_for "$VM: power cycled" 120 power_cycled ||
+    echo "$VM did not power off yet; waiting for it at $CLASS below."
 fi
 # users-vm.yaml says PoweredOn. Argo CD's self-heal may have put it back
 # already; this does the same if it has not.
