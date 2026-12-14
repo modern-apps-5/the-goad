@@ -31,6 +31,7 @@ locals {
   music_store_kv = {
     catalog = "${local.music_store_cluster_name}-catalog"
     chat    = "${local.music_store_cluster_name}-chat"
+    salt    = "${local.music_store_cluster_name}-salt"
   }
 }
 
@@ -78,6 +79,32 @@ resource "kubectl_manifest" "music_store_chat_kv" {
         { key = "model", value = var.music_store_chat.model },
         { key = "api-key", value = var.music_store_chat_api_key },
       ]
+    }
+  })
+}
+
+# The Salt master's autosign token, for the users VM's minion (decision
+# 58). The same GitHub secret, SALT_AUTOSIGN_TOKEN, goes to the cloud
+# admin's Salt root, which gives it to the master. The Supervisor's vault
+# injector puts it on a disk attached to the VM music-users
+# (gitops/music-store/users-vm.yaml).
+resource "kubectl_manifest" "music_store_salt_kv" {
+  count    = nonsensitive(try(length(var.music_store_salt_autosign_token), 0) == 0) ? 0 : 1
+  provider = kubectl.music_store
+
+  validate_schema  = false
+  sensitive_fields = ["spec.data"]
+  ignore_fields    = ["spec.data"]
+  yaml_body = yamlencode({
+    apiVersion = "secretstore.vmware.com/v1alpha1"
+    kind       = "KeyValueSecret"
+    metadata = {
+      name      = local.music_store_kv.salt
+      namespace = local.namespace_names["music-store"]
+    }
+    spec = {
+      name = local.music_store_kv.salt
+      data = [{ key = "autosign", value = var.music_store_salt_autosign_token }]
     }
   })
 }

@@ -188,6 +188,13 @@ variable "goad_ca_key" {
 
 # --- Music store secrets (decision 38) ---
 
+variable "music_store_salt_autosign_token" {
+  type        = string
+  description = "The Salt master's autosign token, for the users VM's minion. GitHub secret SALT_AUTOSIGN_TOKEN, the same value as salt_autosign_token in terraform/cloud-admin/salt. Terraform writes it to Secret Store as the KeyValueSecret music-store-salt, which the vault injector puts on a disk of the VM music-users. Null or empty skips the KeyValueSecret."
+  sensitive   = true
+  default     = null
+}
+
 variable "music_store_db_password" {
   type        = string
   description = "Password of the catalog user music_user. GitHub secret MUSIC_STORE_DB_PASSWORD. Terraform writes it to Secret Store; catalog-init and ESO read it from there. Null or empty skips the KV."

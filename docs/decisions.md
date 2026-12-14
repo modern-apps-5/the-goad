@@ -1679,6 +1679,10 @@ Cost:
 Look again if: Supervisor LoadBalancer Services get names from Avi DNS,
 or the lab gets a CA that cert-manager can issue from.
 
+Look again for the Avi credentials: decision 57 uses a static Avi record
+for an L4 service that a Gateway cannot carry. It needs Avi credentials,
+which this decision avoided.
+
 ## 54. The Broadcom proxy cache keeps every image it has cached
 
 `terraform/cloud-admin/org/harbor.tf` sets the retention policy of the
@@ -1812,3 +1816,210 @@ expire a year after the cluster is built, and nothing renews them yet.
 Look again if: kagent gets authentication, VKS ships kagent or Substrate
 as a built-in addon, or a second custom addon needs registering (then a
 root of its own for Supervisor admin work).
+
+## 57. The VMware Salt server is a Rocky 9.8 VM in the cloud admin's infra namespace, named by a static Avi DNS record
+
+The cloud admin runs VMware Salt 8.18 as one Rocky Linux 9.8 VM in a
+new infra namespace, on a new infra VPC. `terraform/cloud-admin/salt`
+makes the VM. Its name, `salt.goad.gpu.set.lab`, is a static A record
+that Terraform adds to Avi's DNS virtual service.
+
+Why a separate install: the Fleet-managed `SALT` and `SALT_RAAS` 9.1.2
+components are VCF management services. They cannot manage workloads.
+
+Why a VM from the installer bundle: Broadcom ships VMware Salt 8.18 only
+as the `sse-installer` bundle (`setup_single_node.sh`) for RHEL 8.10 and
+9.8. There is no OVA. Broadcom supports a single node for demo and test
+only, which is what this lab needs.
+
+Why Rocky 9.8 and not the current 9.x: the bundle pins Rocky 9.8
+(`el9_8`) builds of openssl, expat, and Valkey, and it imports Rocky's
+key. Rocky 9.9 already has newer `openssl-libs` (3.5.9, the bundle has
+3.5.8) and a newer expat. RaaS needs `python3.14` from the 9.8
+AppStream. So the VM's dnf uses the 9.8 vault, set in cloud-init.
+
+Why `scripts/rocky-image.sh`: no RHEL-family distribution publishes a
+vSphere OVA. Rocky and Alma ship qcow2. Oracle's OLVM OVA holds a qcow2
+disk. The script converts the qcow2 to a streamOptimized VMDK and uploads
+it through the VCF Automation content library API, as the item
+`rocky-9.8-cloud` in `infra-images`. It is not in Terraform because the
+lab runner has no `qemu-img`. Rocky's GenericCloud image
+is made for KVM and has no open-vm-tools, which cloud-init needs to read
+VM Service's bootstrap. The script installs it with `virt-customize` in a
+Rocky 9 container, from the same 9.8 vault.
+
+Why a person seeds the installer: it is licensed software, so it cannot
+be in git. Once per release, `scripts/salt-installer-iso.sh` makes an ISO
+from the tarball and uploads it to `infra-images`. That is the cloud
+admin's library. It is apart from `goad-images` because the cloud admin's
+roots run first on a fresh deploy, before `goad-images` exists. Every
+namespace in the org sees it. It cannot be limited to the cloud admin's namespaces: VCF
+Automation refuses any content source override on class `small` ("One or
+more content libraries are not available"), even for `goad-images`, and a
+project-scoped library takes no ISO ("Invalid image type for project
+content library"), with read-only or read-write permission. The VM mounts the ISO as a CD-ROM. Terraform names the item
+(`salt_installer_image`) and never touches the file.
+
+Why an infra VPC and namespace: the cloud admin's infra services (Salt
+now, AgentMinder later) stay off the org's default VPC. The VPC uses
+`172.28.0.0/16`. Private ranges stay inside a VPC, so VPCs may share
+one, but none may overlap the Supervisor's Service CIDR,
+`172.29.0.0/16`: vCenter refuses the namespace ("Private CIDR and Service
+CIDRs overlap"). It differs from the default VPC's `172.30.0.0/16` only
+so that addresses in logs say which VPC they are in.
+
+Why a static record and not a Gateway: tested on 2026-12-08, with
+throwaway objects.
+
+- Avi refuses HTTP and TCP listeners on one Gateway ("Split into
+  separate Gateways").
+- Namespace users cannot create `tcproutes` and `udproutes`.
+- The Supervisor's AKO runs `advancedL4` with no `autoFQDN`. An L4 load
+  balancer gets no name, and the external-dns annotation is ignored.
+- A Gateway and an L4 Service cannot share a VIP. The L4Rule falls back
+  without a message. A Gateway's `spec.addresses` fails with
+  "overlapping IPs with other VIPs".
+
+The Avi provider writes a whole virtual service. The virtual service
+`avi-dns` holds static records that nobody here manages. So TerraCurl
+adds and deletes only this record, with Avi's PATCH `add` and `delete`.
+Tested: an add resolves in seconds, and a delete removes only that
+record. The address is not pinned. The record follows the load
+balancer's address, and Terraform replaces it when the address changes.
+
+Cost:
+- The cloud admin's workflow needs Avi administrator credentials: the new
+  GitHub secrets `AVI_USERNAME` and `AVI_PASSWORD`.
+- A manual seed step for each Salt release.
+- Rocky is not on Broadcom's support list. RHEL is.
+- A single node is not a supported production layout.
+- A fixed 90 s wait for the load balancer's address, because VCF
+  Automation does not let a tenant watch.
+
+Look again if: Broadcom ships an OVA or a supported distribution for
+Salt 8.18, Supervisor L4 Services get names from Avi DNS, or a Gateway
+can carry TCP and HTTP listeners together.
+
+## 58. Salt applies the users service, from git through gitfs on the cloud admin's master
+
+The users VM `music-users` runs only the Salt minion from its cloud-init.
+The VMware Salt master of decision 57 serves the state
+`salt/states/music-users` to it. The platform engineer owns that state.
+
+The state does not hold the service's code. The developer writes it in
+`apps/music-store/users`, as for the other services (decision 48). On a
+push to `main` that changes it, the workflow `music-users-release.yml`
+packs the directory into a tarball and publishes it as the GitHub
+Release `music-users-<commit>`. Then it opens a deploy pull request that
+sets the release's version, URL and sha256 in
+`salt/states/music-users/release.yaml`. Merging it is the deploy, and the
+minion applies it within 5 minutes. Salt's `archive.extracted` checks the
+hash. Each release extracts to its own directory, and
+`/opt/music-users/current` points to the one in `release.yaml`, so a
+rollback is a revert of that pull request.
+
+Why a release artifact, not the code in the state: a state that holds
+the code mixes the developer's change with the platform engineer's, and
+nothing versions what runs. Not a Git checkout on the VM: it needs git
+on the VM and ships the whole repository. Not Harbor, next to the
+images: Salt cannot pull an OCI artifact, so the VM would need `oras`,
+the lab CA and a pull login. The repository is public, so the VM
+downloads the release with no credentials. Tested on 2026-12-09: the
+master downloads GitHub Release assets, and `archive.extracted`
+unpacks the workflow's tarball.
+
+The master reads the state from this repository with gitfs. Its settings
+are in `/etc/salt/master.d/zz-goad.conf`: `fileserver_backend` is
+`sseapi`, `roots`, `gitfs`; the gitfs remote is
+`https://github.com/modern-apps-5/the-goad.git`, root `salt/states`,
+branch `main`. The repository is public, so gitfs needs no credentials.
+gitfs only reads. Nothing writes back to git.
+
+Why gitfs: Broadcom's VMware Salt documentation lists `sseapi`, `roots`
+and `git` as the default `fileserver_backend` order, and names an
+external Git repository as a supported place for states. There is no
+VMware Salt Terraform provider and no API for `master.d`, so the master's
+settings stay in cloud-init. A new cloud-init script, `configure-salt`,
+writes them. The gitfs provider is GitPython, which ships with the
+master, and runs the system `git`, which `configure-salt` installs. Not
+`pygit2`: with `pygit2` 1.21 installed by `salt-pip`, the master stopped
+starting once gitfs was in use. Not `gitcli`: in Salt 3008.5 it joins
+the remote's `root` to the path twice, so it lists the files but serves
+none. Both seen on 2026-12-09. `configure-salt` clears the gitfs cache
+at each run, because a cache from another provider fails gitfs at the
+master's start.
+
+Why autosign by grain: the master must accept the key of a VM that Argo CD
+makes, with no person at the Salt UI. The master's `autosign_grains_dir`
+holds the file `goad_autosign`, which holds the token. The token is the
+GitHub secret `SALT_AUTOSIGN_TOKEN`, which goes to the Salt root as
+`salt_autosign_token` and to the platform engineer's root as
+`music_store_salt_autosign_token`, as every other shared secret here does.
+Neither root reads the other's state. The minion sends its grain `goad_autosign`. If it matches, the
+master accepts the key.
+
+Why the token reaches the VM from Secret Store: every other GOAD secret
+lives there (decision 38). `terraform/platform-engineer/secrets.tf`
+writes the KeyValueSecret `music-store-salt`, key `autosign`, in the
+`music-store` Supervisor Namespace. The VM carries Broadcom's documented
+`vault.hashicorp.com` annotations. Broadcom's documentation also
+declares a volume named for the VM, but the injector adds it itself
+(tested on 2026-12-09), and a volume in git would replace the list of
+volumes, which drops the boot disk VM Operator adds to it.
+`terraform/platform-engineer/gitops.tf` patches the role and the path
+with the generated namespace name, as it does for `catalog-init`. The
+injector makes a 1Mi PVC and a Job whose vSphere Pod writes the file
+`salt-autosign` to it, holds the VM off until the Job succeeds, deletes
+the Job, and attaches the PVC. The guest sees an unmounted ext4 disk.
+The file is the raw Vault response: the injector ignores the template
+annotation, so `install-salt-minion` mounts the disk read-only and reads
+`.data.data.autosign` with `python3`. Needs Secret Store 9.1.2 or later:
+on 9.1.1 the Job's image came from an internal Broadcom registry that
+does not resolve in the lab. Tested on 2026-12-09 on 9.1.2 with a
+throwaway VM: the Job finished, the VM powered on about 2 minutes later,
+read the file, and reached the master on 4505 and 4506 and Broadcom's apt
+repository.
+
+Not a plain Secret read by VM Service's structured `cloudConfig`, which
+also works (tested the same day): it would be the one GOAD secret in
+etcd instead of OpenBao. Not ESO: it runs in the VKS cluster and cannot
+write a Secret in the Supervisor Namespace.
+
+Why a minion ID from the BIOS UUID: the ID is `music-users-` and the first
+8 characters of the UUID. A VM that Argo CD makes again gets a new key and
+never collides with the old one.
+
+Why the minion is pinned to 3008.5: a minion must not be newer than its
+master, and the master is 3008.5. The package is held.
+
+Why cloud-init installs the minion and not VMware Tools' Salt Minion
+component: on Ubuntu, `open-vm-tools` ships only the component manager
+plugin. The installer, `svtminion.sh`, is the separate package
+`open-vm-tools-salt-minion`, and it downloads Salt at boot as apt does.
+The component is turned on with the guest variable
+`guestinfo./vmware.components.salt_minion.desiredstate`, which VM Service
+tenants cannot set; only a VM class's `extraConfig` could, where every
+tenant can read the minion's arguments. It installs the latest Salt, with
+no pin to the master's version.
+
+Cost:
+- A change to the master's settings or the token changes the salt VM's `cloudInit.instanceID`. It applies at the VM's
+  next restart, which is manual.
+- `sseapi` is first in the backend order. A file with the same path made
+  in the Salt UI shadows git. Nobody creates `music-users/*` in the UI.
+- The keys of deleted VMs stay in the master's accepted list. Someone
+  deletes them in the Salt UI.
+- One more GitHub secret, `SALT_AUTOSIGN_TOKEN`, made by a person once.
+  Both roots must get the same value. A new value needs the salt VM's
+  restart and a new users VM.
+- Releases pile up on GitHub and in `/opt/music-users/releases`. Nothing
+  prunes them.
+- Until the first deploy pull request merges, `release.yaml` names no
+  release, and the VM runs no users service.
+- Rebuilding the users VM is slower than a cloud-init install alone: the
+  injector holds the VM off about 2 minutes, then the minion installs and
+  runs a highstate. Not measured end to end yet.
+
+Look again if: VMware Salt gets an API or a Terraform provider for the
+master's settings, the repository becomes private, or the master moves to
+a Salt version that gitfs does not support.

@@ -32,6 +32,11 @@ pais_admin_password_hash = "$6$CHANGE-ME"
 music_store_db_password  = "CHANGE-ME"
 music_store_chat_api_key = "CHANGE-ME"
 
+# The Salt master's autosign token, for the users VM (decision 58), written
+# to Secret Store as music-store-salt. GitHub secret SALT_AUTOSIGN_TOKEN. The
+# same value as salt_autosign_token in terraform/cloud-admin/salt.
+music_store_salt_autosign_token = "CHANGE-ME"
+
 # The platform tools cluster's secrets, written to Secret Store (decision
 # 42). GitHub secrets INCIDENT_GRAFANA_ADMIN_PASSWORD,
 # INCIDENT_ZAMMAD_DB_PASSWORD and INCIDENT_ZAMMAD_ADMIN_PASSWORD.

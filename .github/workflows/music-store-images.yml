@@ -29,6 +29,8 @@ on:
       - apps/music-store/**
       - gitops/platform-tools-builds/dockerfiles/**
       - "!**/*.md"
+      # Not an image: music-users-release.yml releases it for the VM.
+      - "!apps/music-store/users/**"
   workflow_dispatch:
 
 permissions:
