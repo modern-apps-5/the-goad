@@ -2,9 +2,10 @@
 #
 # No namespace: Argo CD (Application A) applies this into the Supervisor
 # Namespace that deploy.sh registers as a destination, whichever one you
-# reuse. The class, the Kubernetes version, the VM classes and the
+# reuse. The class, the Kubernetes version, the workers' VM class and the
 # storage class are the same as the music store cluster's
-# (gitops/music-store/cluster.yaml). The Argo CD that VCF ships reports a
+# (gitops/music-store/cluster.yaml). The control plane is larger, see
+# vmClass below. The Argo CD that VCF ships reports a
 # Cluster Healthy only when it is ready.
 apiVersion: cluster.x-k8s.io/v1beta2
 kind: Cluster
@@ -55,8 +56,13 @@ spec:
               - name: vmClass
                 value: best-effort-large
     variables:
+      # The control plane's VM class; the workers override it above. With
+      # this demo's add-ons, pods on a best-effort-medium control plane
+      # reserve all its CPU. platform-observability's otel-agent then stays
+      # Pending there, and VKS refuses to upgrade the cluster while an
+      # add-on is not reconciled.
       - name: vmClass
-        value: best-effort-medium
+        value: best-effort-large
       - name: storageClass
         value: mgmt-cl01-optimal-datastore-default-policy-autoraid
       - name: bootstrapAddons
