@@ -38,6 +38,11 @@ applications:
       IDSP_ISSUER: https://agentminder.goad.gpu.set.lab/default
       IDSP_TLS_VERIFY: "0"
       MCP_RESOURCE_URL: https://metal-k8s-mcp.apps.goad.gpu.set.lab/mcp
+      # AgentMinder 4.2's gateway forwards the agent's own token (mcpAuthType
+      # forward), whose aud is this server's gateway route, not its own URL.
+      # The route is terraform output mcp_servers in terraform/agentic-ops;
+      # it changes only if the AgentMinder app is recreated.
+      IDSP_GATEWAY_RESOURCE: https://agentminder.goad.gpu.set.lab/default/aigateway/v1/mcp/ODY3NzdlMGMtZTEyYS00YzVkLWEwNTQtNjkxZGM4NTEzMWEw
       MCP_READ_TOKEN: ((mcp_read_token))
       MCP_WRITE_TOKEN: ((mcp_write_token))
       K8S_API_SERVER: https://10.47.7.81:6443
@@ -62,6 +67,11 @@ applications:
       IDSP_ISSUER: https://agentminder.goad.gpu.set.lab/default
       IDSP_TLS_VERIFY: "0"
       MCP_RESOURCE_URL: https://metal-avi-mcp.apps.goad.gpu.set.lab/mcp
+      # AgentMinder 4.2's gateway forwards the agent's own token (mcpAuthType
+      # forward), whose aud is this server's gateway route, not its own URL.
+      # The route is terraform output mcp_servers in terraform/agentic-ops;
+      # it changes only if the AgentMinder app is recreated.
+      IDSP_GATEWAY_RESOURCE: https://agentminder.goad.gpu.set.lab/default/aigateway/v1/mcp/MDc2MmFhNzEtMTdkMC00NTY5LWIzMGUtZjNjNTllYzQ5YTIw
       MCP_READ_TOKEN: ((mcp_read_token))
       MCP_WRITE_TOKEN: ((mcp_write_token))
       AVI_CONTROLLER: 10.47.0.180
@@ -88,6 +98,11 @@ applications:
       VCF_MCP_SPEC_DIR: /home/vcap/app/specs
       VCF_ALLOWED_HOSTS: metal-vcf-mcp.apps.goad.gpu.set.lab
       VCF_MCP_RESOURCE_URL: https://metal-vcf-mcp.apps.goad.gpu.set.lab/mcp
+      # AgentMinder 4.2's gateway forwards the agent's own token (mcpAuthType
+      # forward), whose aud is this server's gateway route, not its own URL.
+      # The route is terraform output mcp_servers in terraform/agentic-ops;
+      # it changes only if the AgentMinder app is recreated.
+      VCF_MCP_OAUTH_AUDIENCES: https://agentminder.goad.gpu.set.lab/default/aigateway/v1/mcp/NTYzZWYxY2MtMWMxZi00OTBkLWE2MjUtNzUyODQ4ODJhZDMw
       VCF_MCP_VERIFY_TLS: "0"
       VCF_MCP_OAUTH_TLS_VERIFY: "0"
       VCF_MCP_OAUTH_ISSUER: https://agentminder.goad.gpu.set.lab/default
