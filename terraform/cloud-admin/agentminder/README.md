@@ -27,9 +27,9 @@ applied. See [decision 29](../../../docs/decisions.md).
   `securityservices.packages.broadcom.com`. Terraform makes it and both
   charts read it through `existingSecrets`. The password is then in one
   place.
-- `infra-ssp`, the chart `ssp-infra` 4.1.2+2037: the Percona MySQL
+- `infra-ssp`, the chart `ssp-infra` 4.2.0+2351: the Percona MySQL
   database.
-- `ssp`, the chart `ssp` 4.1.2+2037: AgentMinder.
+- `ssp`, the chart `ssp` 4.2.0+2351: AgentMinder.
 - The Service `ingress-nginx-mgmt-dns`: a second LoadBalancer Service on
   the same ingress controller, for the second name
   `mgmt-agentminder.goad.gpu.set.lab`. This AKO build takes one name per
@@ -43,7 +43,10 @@ repository secrets `AGENTIC_OPS_AGENTMINDER_CLIENT_ID` and
 `AGENTIC_OPS_AGENTMINDER_CLIENT_SECRET`: see
 [terraform/vsphere-admin/README.md](../../vsphere-admin/README.md).
 
-The charts come from `https://ssp_helm_charts.storage.googleapis.com`.
+The charts come from Broadcom's Helm repository,
+`https://packages.broadcom.com/artifactory/securityservices-helm`, which
+takes the same login as the image registry. From 4.2 they are not in the
+public `https://ssp_helm_charts.storage.googleapis.com`.
 
 ## Helm values
 
@@ -88,7 +91,7 @@ The first install seeds the database before the services start. The
 - `lab.auto.tfvars`, in git: `vcfa_url`, `allow_unverified_ssl`, and
   `agentminder_hostname`. `org_name` (default `goad`),
   `cloud_admin_username` (default `cloud-admin`), `ssp_chart_version`
-  (default `4.1.2+2037`), and `ingress_nginx_chart_version` (default
+  (default `4.2.0+2351`), and `ingress_nginx_chart_version` (default
   `4.15.1`) have defaults.
 - `terraform.tfvars`, not in git: `cloud_admin_password`, the same value
   as in `terraform/cloud-admin/org`, and `ssp_registry_username` and

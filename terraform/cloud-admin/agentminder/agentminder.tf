@@ -12,7 +12,9 @@
 #   ssp             chart ssp: AgentMinder itself.
 
 locals {
-  ssp_repository = "https://ssp_helm_charts.storage.googleapis.com"
+  # From 4.2 the charts are only in Broadcom's Helm repository, which takes
+  # the same login as the image registry: the Broadcom registry token.
+  ssp_repository = "https://packages.broadcom.com/artifactory/securityservices-helm"
   ssp_namespace  = "ssp"
   registry_host  = "securityservices.packages.broadcom.com"
   pull_secret    = "ssp-registry"
@@ -153,8 +155,11 @@ resource "helm_release" "ssp_infra" {
   namespace  = kubernetes_namespace_v1.ssp.metadata[0].name
   repository = local.ssp_repository
   chart      = "ssp-infra"
-  version    = var.ssp_chart_version
-  timeout    = 900
+  # Broadcom's Helm repository takes the image registry's login.
+  repository_username = var.ssp_registry_username
+  repository_password = var.ssp_registry_password
+  version             = var.ssp_chart_version
+  timeout             = 900
 
   values = [yamlencode({
     # The release name of the ssp chart, which reads this database.
@@ -191,7 +196,10 @@ resource "helm_release" "ssp" {
   namespace  = kubernetes_namespace_v1.ssp.metadata[0].name
   repository = local.ssp_repository
   chart      = "ssp"
-  version    = var.ssp_chart_version
+  # Broadcom's Helm repository takes the image registry's login.
+  repository_username = var.ssp_registry_username
+  repository_password = var.ssp_registry_password
+  version             = var.ssp_chart_version
   # The first install seeds the database before the services start.
   timeout = 1800
 
