@@ -95,11 +95,10 @@ The repository is `modern-apps-5/the-goad`. In a fork, change:
   and `.github/actions/cf-token/action.yml`.
 
 The incident apps need Broadcom's AgentMinder Python SDK, which is not on
-public PyPI. The workflow `tanzu-apps` pulls it from the private package
-`ghcr.io/modern-apps-5/agentminder-sdk`. In a fork, download the SDK from
-Broadcom, put it in your own organization with
-`scripts/mirror-agentminder-sdk.sh`, and change `SDK_IMAGE` in
-`.github/workflows/tanzu-apps.yml` and `IMAGE` in that script.
+public PyPI. The workflow `tanzu-apps` downloads it from AgentMinder's own
+release artifacts, on its management host. In a fork, change
+`SDK_ARTIFACTS` in `.github/workflows/tanzu-apps.yml` to your
+AgentMinder's management host name.
 
 ## Directory
 

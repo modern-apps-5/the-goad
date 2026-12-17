@@ -15,8 +15,8 @@ own log. Each job:
 
 1. installs the cf CLI from the foundation and logs in as `goad-deployer`
    ([.github/actions/cf-login](../../.github/actions/cf-login/action.yml));
-2. pulls the AgentMinder SDK wheel from the private package
-   `ghcr.io/modern-apps-5/agentminder-sdk`;
+2. downloads the AgentMinder SDK wheel from AgentMinder's release
+   artifacts, on its management host;
 3. runs `stage.sh`, which copies `shared/` into the agents;
 4. runs `cf push <app> -f manifest.yml` with the secrets in a vars file.
 
@@ -92,8 +92,9 @@ held the clients before were deleted on 2026-10-28.
 
 ## Upgrading AgentMinder
 
-Mirror the matching SDK with `scripts/mirror-agentminder-sdk.sh`, then
-change `SDK_TAG` in the workflow.
+Nothing to do here. The workflow takes the SDK from the AgentMinder that
+runs, so after an upgrade the next run of `tanzu-apps` installs the
+matching SDK. Run it by hand to move the agents to it at once.
 
 ## Starting a walk
 

@@ -2023,3 +2023,31 @@ Cost:
 Look again if: VMware Salt gets an API or a Terraform provider for the
 master's settings, the repository becomes private, or the master moves to
 a Salt version that gitfs does not support.
+
+## 59. The agents take the AgentMinder SDK from the running AgentMinder
+
+The SDK wheel was a private GitHub package,
+`ghcr.io/modern-apps-5/agentminder-sdk`, filled by hand with
+`scripts/mirror-agentminder-sdk.sh` from a Broadcom download (decision 40).
+Every AgentMinder upgrade needed that download, the mirror, and a change to
+`SDK_TAG`, and merging the tag before the mirror broke `tanzu-apps`.
+
+From 4.2 the chart can serve the build's release artifacts, the SDK wheel
+among them: `ssp.featureFlags.swagger.artifacts`, a sidecar in the Swagger
+pod, at `https://mgmt-<hostname>/system/artifacts/` on the management host
+only. The cloud admin's root turns it on, and `tanzu-apps` downloads the
+newest `agentminder-*.whl` under `agentsdk/`. The script and the package
+are gone.
+
+Why: the SDK always matches the AgentMinder installed, an upgrade is one
+chart bump, and `tanzu-apps` needs neither a ghcr package nor the
+short-lived Broadcom registry token. The runner is in the lab, so it
+reaches the management host.
+
+Cost: the Swagger pod, about 1.1Gi of memory requests, and the Swagger UI
+on the management host. `tanzu-apps` needs AgentMinder up to build the
+agents, which already need it to run. The download uses `curl -k` on the
+chart's self-signed certificate; the wheel's sha256 is logged.
+
+Look again if: Broadcom publishes the SDK on a package index, or the
+management host gets a certificate from the GOAD CA.
