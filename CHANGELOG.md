@@ -3,6 +3,18 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-17 (MCP servers accept the gateway's audience)
+
+### Fixed
+
+- The k8s and vcf agents crashed at start on AgentMinder 4.2 with `MCP
+  initialize error 1003: AI Gateway: Backend authorization failed`. 4.2's
+  gateway forwards the agent's token (`mcpAuthType: forward`, the 4.2
+  default), whose `aud` is the server's gateway route, and the MCP servers
+  only accepted their own URL. `manifest.yml` now gives each server its
+  route: `IDSP_GATEWAY_RESOURCE` for k8s and avi, `VCF_MCP_OAUTH_AUDIENCES`
+  for vcf.
+
 ## 2026-12-17 (SDK from AgentMinder)
 
 ### Changed
