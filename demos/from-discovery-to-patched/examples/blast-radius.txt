@@ -1,0 +1,15 @@
+[threat-intel-agent] CRITICAL advisory (EXAMPLE — replace with live feed)
+  CVE-20XX-YYYYY  PHP Remote Code Execution  CVSS 9.8  EPSS elevated
+  Active exploitation observed; exploit scripts circulating (AI-accelerated)
+
+[correlation] Blast radius vs CMDB + registries + service map (stale VM data noted)
+
+  Estate                    Exposure                          Count (example)
+  ------------------------  --------------------------------  ---------------
+  Tanzu Platform (custom)   PHP buildpack / shared runtime     12 apps
+  VKS (music-store cluster) Container apps mounting PHP libs    4 deployments
+  Linux / Windows VMs       php package version unknown         ??? (CMDB gap)
+  COTS appliances           Vendor PHP stack, no patch yet      3 SG members
+
+Recommended: shield immediately (vDefend + hypervisor), then patch Tanzu → VKS →
+discover VMs with Salt; keep virtual patch on COTS until vendor fix.
