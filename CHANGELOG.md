@@ -3,6 +3,16 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-17 (AgentMinder cluster: three workers)
+
+### Changed
+
+- The `agentminder` cluster has three workers, not two. AgentMinder 4.2
+  asks for about 19 GiB of memory, 2.5 GiB more than 4.1.2 (new
+  `icfserver` and `vaultsvc`), and the 4.1.2 rollout already stalled with
+  two workers at 97% of their memory requested. The workers are added
+  before the 4.2 upgrade, so its rollout has room.
+
 ## 2026-12-17 (AgentMinder 4.1.2)
 
 ### Changed
