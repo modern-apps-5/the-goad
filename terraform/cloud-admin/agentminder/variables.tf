@@ -39,7 +39,7 @@ variable "agentminder_hostname" {
 variable "ssp_chart_version" {
   type        = string
   description = "Version of the charts ssp and ssp-infra. They are released together."
-  default     = "4.1.2+2037"
+  default     = "4.2.0+2351"
 }
 
 variable "ingress_nginx_chart_version" {
@@ -50,7 +50,7 @@ variable "ingress_nginx_chart_version" {
 
 variable "ssp_registry_username" {
   type        = string
-  description = "User for Broadcom's AgentMinder image registry, securityservices.packages.broadcom.com."
+  description = "User for Broadcom's AgentMinder image registry, securityservices.packages.broadcom.com, and its Helm repository. The Broadcom registry token's user."
   sensitive   = true
 }
 

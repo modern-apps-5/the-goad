@@ -3,6 +3,21 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-17 (AgentMinder 4.2)
+
+### Changed
+
+- AgentMinder goes from 4.1.2+2037 to 4.2.0+2351 (`ssp_chart_version`).
+  4.1.x upgrades straight to 4.2. None of the values this repo sets were
+  removed or renamed; 4.2 removes only `ssp.hostAliases.ingressIP`, which
+  is not set here.
+- The charts come from Broadcom's Helm repository,
+  `https://packages.broadcom.com/artifactory/securityservices-helm`: 4.2 is
+  not in the public `ssp_helm_charts` bucket. Both `helm_release`
+  resources log in with the image registry's login, the Broadcom registry
+  token (`BROADCOM_REGISTRY_USERNAME` and `BROADCOM_REGISTRY_TOKEN`).
+- The `agentminder` cluster's third worker, added first, gives the rollout
+  room for 4.2's extra 2.5 GiB of memory requests.
 ## 2026-12-17 (AgentMinder cluster: three workers)
 
 ### Changed
