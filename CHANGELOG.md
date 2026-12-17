@@ -3,6 +3,26 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-17 (AgentMinder 4.1.2)
+
+### Changed
+
+- AgentMinder goes from 4.1.1+1673 to 4.1.2+2037: the default of
+  `ssp_chart_version` in `terraform/cloud-admin/agentminder` (charts `ssp`
+  and `ssp-infra`). None of the chart values this repo sets changed
+  between the two releases. `SDK_TAG` in `tanzu-apps.yml` stays 4.1.1
+  until the 4.1.2.2037 SDK is mirrored to
+  `ghcr.io/modern-apps-5/agentminder-sdk`.
+- The `agentminder` job logs in to Broadcom's AgentMinder registry with
+  `BROADCOM_REGISTRY_USERNAME` and `BROADCOM_REGISTRY_TOKEN`, the token
+  Harbor's proxy cache already uses. One Broadcom token covers both
+  registries, so one secret is renewed instead of two.
+
+### Removed
+
+- The `lab` environment secrets `SSP_REGISTRY_USERNAME` and
+  `SSP_REGISTRY_PASSWORD`. No workflow reads them.
+
 ## 2026-11-18 (Istio on the GitOps VKS cluster)
 
 ### Added

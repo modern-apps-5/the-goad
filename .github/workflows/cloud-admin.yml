@@ -158,9 +158,10 @@ jobs:
     env:
       # cloud-admin, the user the org job made. Same value as there.
       TF_VAR_cloud_admin_password: ${{ secrets.CLOUD_ADMIN_PASSWORD }}
-      # Login for Broadcom's AgentMinder image registry.
-      TF_VAR_ssp_registry_username: ${{ secrets.SSP_REGISTRY_USERNAME }}
-      TF_VAR_ssp_registry_password: ${{ secrets.SSP_REGISTRY_PASSWORD }}
+      # Login for Broadcom's AgentMinder image registry. It is the same
+      # Broadcom registry token the org job gives Harbor's proxy cache.
+      TF_VAR_ssp_registry_username: ${{ secrets.BROADCOM_REGISTRY_USERNAME }}
+      TF_VAR_ssp_registry_password: ${{ secrets.BROADCOM_REGISTRY_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
