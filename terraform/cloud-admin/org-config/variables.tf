@@ -111,7 +111,7 @@ variable "agentminder_cluster" {
     cluster_class        = optional(string, "builtin-generic-v3.7.0")
     control_plane_class  = optional(string, "best-effort-medium")
     worker_class         = optional(string, "best-effort-large")
-    workers              = optional(number, 2)
+    workers              = optional(number, 3)
     containerd_disk_size = optional(string, "50Gi")
   })
   description = "The VKS cluster AgentMinder runs on. The VM classes must be among output vm_class_names of terraform/cloud-admin/org."

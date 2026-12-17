@@ -65,8 +65,10 @@ deleted from the code. [Decision 6](../../../docs/decisions.md) has the reason.
 - A Supervisor Namespace `agentminder-xxxxx` in that project. It names the
   Service Engine Group.
 - The VKS cluster `agentminder` (`vcfa_vks_cluster`): one control plane
-  (`best-effort-medium`) and two workers (`best-effort-large`), cluster
-  class `builtin-generic-v3.7.0`, Kubernetes `v1.36.2+vmware.2`. The
+  (`best-effort-medium`) and three workers (`best-effort-large`), cluster
+  class `builtin-generic-v3.7.0`, Kubernetes `v1.36.2+vmware.2`.
+  AgentMinder 4.2 asks for about 19 GiB of memory; two workers were full
+  at 4.1.2. The
   workers have a 50Gi volume for containerd, because AgentMinder's
   images fill the node's own disk.
 
