@@ -3,6 +3,16 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-17 (AgentMinder serves its own SDK)
+
+### Added
+
+- `ssp.featureFlags.swagger` and `swagger.artifacts` in
+  `terraform/cloud-admin/agentminder`: AgentMinder serves the release
+  artifacts of the running build, the SDK wheel among them, at
+  `https://mgmt-<hostname>/system/artifacts/` (management host only).
+  About 1.1Gi more memory requests, for the Swagger pod.
+
 ## 2026-12-17 (AgentMinder 4.2)
 
 ### Changed

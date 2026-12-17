@@ -239,6 +239,12 @@ resource "helm_release" "ssp" {
         otelCollector      = { enabled = false }
         custommetrics      = { enabled = false }
         selfserviceconsole = { enabled = false }
+        # On: the release artifacts, served by a sidecar in the Swagger pod
+        # at https://mgmt-<hostname>/system/artifacts/, on the management
+        # host only. tanzu-apps takes the AgentMinder SDK wheel from there,
+        # so the SDK always matches the AgentMinder that runs. It needs
+        # Swagger: about 1.1Gi of memory requests.
+        swagger = { enabled = true, artifacts = { enabled = true } }
       }
       },
       { for service in local.ssp_own_resources : service => { resources = { requests = { cpu = local.ssp_cpu_request } } } },
