@@ -8,6 +8,8 @@
 # value as cloud_admin_password in terraform/cloud-admin/org.
 cloud_admin_password = "CHANGE-ME"
 
-# Login for Broadcom's AgentMinder image registry.
+# Login for Broadcom's AgentMinder image registry: the same values as
+# broadcom_registry_username and broadcom_registry_token in
+# terraform/cloud-admin/org.
 ssp_registry_username = "CHANGE-ME"
 ssp_registry_password = "CHANGE-ME"

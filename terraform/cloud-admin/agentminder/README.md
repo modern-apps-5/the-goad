@@ -27,9 +27,9 @@ applied. See [decision 29](../../../docs/decisions.md).
   `securityservices.packages.broadcom.com`. Terraform makes it and both
   charts read it through `existingSecrets`. The password is then in one
   place.
-- `infra-ssp`, the chart `ssp-infra` 4.1.1+1673: the Percona MySQL
+- `infra-ssp`, the chart `ssp-infra` 4.1.2+2037: the Percona MySQL
   database.
-- `ssp`, the chart `ssp` 4.1.1+1673: AgentMinder.
+- `ssp`, the chart `ssp` 4.1.2+2037: AgentMinder.
 - The Service `ingress-nginx-mgmt-dns`: a second LoadBalancer Service on
   the same ingress controller, for the second name
   `mgmt-agentminder.goad.gpu.set.lab`. This AKO build takes one name per
@@ -88,15 +88,17 @@ The first install seeds the database before the services start. The
 - `lab.auto.tfvars`, in git: `vcfa_url`, `allow_unverified_ssl`, and
   `agentminder_hostname`. `org_name` (default `goad`),
   `cloud_admin_username` (default `cloud-admin`), `ssp_chart_version`
-  (default `4.1.1+1673`), and `ingress_nginx_chart_version` (default
+  (default `4.1.2+2037`), and `ingress_nginx_chart_version` (default
   `4.15.1`) have defaults.
 - `terraform.tfvars`, not in git: `cloud_admin_password`, the same value
   as in `terraform/cloud-admin/org`, and `ssp_registry_username` and
   `ssp_registry_password`, the login for Broadcom's image registry.
   Copy the team's file.
 
-In GitHub the registry login is the repository secrets
-`SSP_REGISTRY_USERNAME` and `SSP_REGISTRY_PASSWORD`. The workflow sets
+In GitHub the registry login is the `lab` environment secrets
+`BROADCOM_REGISTRY_USERNAME` and `BROADCOM_REGISTRY_TOKEN`, the same
+Broadcom registry token `terraform/cloud-admin/org` gives Harbor's proxy
+cache. One token covers both registries, so there is one secret to renew. The workflow sets
 `TF_HTTP_PASSWORD` for you.
 
 ## DNS

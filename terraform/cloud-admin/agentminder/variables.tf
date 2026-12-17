@@ -39,7 +39,7 @@ variable "agentminder_hostname" {
 variable "ssp_chart_version" {
   type        = string
   description = "Version of the charts ssp and ssp-infra. They are released together."
-  default     = "4.1.1+1673"
+  default     = "4.1.2+2037"
 }
 
 variable "ingress_nginx_chart_version" {
