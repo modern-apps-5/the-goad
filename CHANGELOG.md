@@ -3,6 +3,19 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-17 (SDK from AgentMinder)
+
+### Changed
+
+- `tanzu-apps` downloads the AgentMinder SDK from AgentMinder's release
+  artifacts on its management host (`SDK_ARTIFACTS`), so the agents get the
+  SDK of the AgentMinder that runs. Decision 59.
+
+### Removed
+
+- `scripts/mirror-agentminder-sdk.sh`, `SDK_IMAGE`, `SDK_TAG`, and the
+  workflow's `packages: read`. The package
+  `ghcr.io/modern-apps-5/agentminder-sdk` is no longer read.
 ## 2026-12-17 (AgentMinder serves its own SDK)
 
 ### Added

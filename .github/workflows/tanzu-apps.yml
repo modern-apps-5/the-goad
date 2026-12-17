@@ -10,9 +10,10 @@
 # and agentic-ops.yml first on a new foundation.
 #
 # Every Cloud Foundry login is goad-deployer (cf-login action). The
-# AgentMinder SDK comes from the private package
-# ghcr.io/modern-apps-5/agentminder-sdk, read with this job's GITHUB_TOKEN.
-# The runner has no Docker, so the wheel is pulled with the registry API.
+# AgentMinder SDK comes from AgentMinder itself: the release artifacts of the
+# running build, on its management host (terraform/cloud-admin/agentminder).
+# So the SDK always matches the AgentMinder installed, with nothing to mirror
+# on an upgrade.
 #
 # One job per app, so each push has its own log and status, and one failed
 # app does not stop the others. The network policies wait for all of them.
@@ -40,7 +41,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: tanzu-apps
@@ -48,10 +48,10 @@ concurrency:
 
 env:
   APP_DIR: tanzu/metal-music-app-agentic-system
-  SDK_IMAGE: modern-apps-5/agentminder-sdk
-  # The AgentMinder release installed in the lab. Change it with the mirror:
-  # scripts/mirror-agentminder-sdk.sh.
-  SDK_TAG: "4.1.1"
+  # AgentMinder's release artifacts. Management host only. The certificate
+  # is the chart's self-signed one, so the download is not verified: the
+  # wheel's sha256 is logged instead.
+  SDK_ARTIFACTS: https://mgmt-agentminder.goad.gpu.set.lab/system/artifacts/agentsdk/
 
 jobs:
   cli:
@@ -116,21 +116,17 @@ jobs:
           client-assertion: ${{ secrets.TANZU_HUB_CLIENT_ASSERTION }}
 
       # Only the agents take the shared files and the SDK.
-      - name: Pull the AgentMinder SDK
+      - name: Download the AgentMinder SDK
         if: endsWith(matrix.app, '-agent')
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          token=$(curl -sf -u "x:$GH_TOKEN" "https://ghcr.io/token?scope=repository:$SDK_IMAGE:pull" | jq -r .token)
-          echo "::add-mask::$token"
-          auth="Authorization: Bearer $token"
-          layer=$(curl -sf -H "$auth" -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
-            "https://ghcr.io/v2/$SDK_IMAGE/manifests/$SDK_TAG" | jq -r '.layers[0].digest')
+          # The wheel's name carries the SDK's own version, which changes
+          # with AgentMinder's; take it from the listing.
+          wheel=$(curl -sfk "$SDK_ARTIFACTS" | grep -oE 'agentminder-[0-9][A-Za-z0-9._-]*-py3-none-any\.whl' | sort -uV | tail -1)
+          [[ -n $wheel ]] || { echo "no agentminder wheel at $SDK_ARTIFACTS" >&2; exit 1; }
           mkdir -p "$RUNNER_TEMP/sdk"
-          curl -sfL -H "$auth" "https://ghcr.io/v2/$SDK_IMAGE/blobs/$layer" | tar xz -C "$RUNNER_TEMP/sdk"
-          ls "$RUNNER_TEMP"/sdk/agentminder-*.whl
-          sha256sum "$RUNNER_TEMP"/sdk/agentminder-*.whl
+          curl -sfk -o "$RUNNER_TEMP/sdk/$wheel" "$SDK_ARTIFACTS$wheel"
+          sha256sum "$RUNNER_TEMP/sdk/$wheel"
 
       - name: Stage the shared files
         if: endsWith(matrix.app, '-agent')

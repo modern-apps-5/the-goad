@@ -12,8 +12,8 @@
 #     sidecar/site-packages, and agentminder-env.sh, which reads the agent's
 #     AgentMinder client from its bound am-* service, for the three
 #     diagnostic agents.
-# The wheel comes from ghcr.io/modern-apps-5/agentminder-sdk
-# (scripts/mirror-agentminder-sdk.sh). The SDK is not on public PyPI.
+# The wheel comes from AgentMinder's release artifacts, on its management
+# host (tanzu-apps.yml). The SDK is not on public PyPI.
 set -euo pipefail
 
 WHEEL=${1:?usage: $0 <agentminder wheel>}
