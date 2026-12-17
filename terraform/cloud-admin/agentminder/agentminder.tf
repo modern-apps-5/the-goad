@@ -155,9 +155,12 @@ resource "helm_release" "ssp_infra" {
   namespace  = kubernetes_namespace_v1.ssp.metadata[0].name
   repository = local.ssp_repository
   chart      = "ssp-infra"
-  # Broadcom's Helm repository takes the image registry's login.
+  # Broadcom's Helm repository takes the image registry's login. Its index
+  # sends the chart download to broadcom.jfrog.io, another host, and Helm
+  # sends the login there only with pass_credentials.
   repository_username = var.ssp_registry_username
   repository_password = var.ssp_registry_password
+  pass_credentials    = true
   version             = var.ssp_chart_version
   timeout             = 900
 
@@ -196,9 +199,12 @@ resource "helm_release" "ssp" {
   namespace  = kubernetes_namespace_v1.ssp.metadata[0].name
   repository = local.ssp_repository
   chart      = "ssp"
-  # Broadcom's Helm repository takes the image registry's login.
+  # Broadcom's Helm repository takes the image registry's login. Its index
+  # sends the chart download to broadcom.jfrog.io, another host, and Helm
+  # sends the login there only with pass_credentials.
   repository_username = var.ssp_registry_username
   repository_password = var.ssp_registry_password
+  pass_credentials    = true
   version             = var.ssp_chart_version
   # The first install seeds the database before the services start.
   timeout = 1800
