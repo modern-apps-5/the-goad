@@ -5,10 +5,10 @@
 set -euo pipefail
 
 cat <<'EOF'
-From discovery to patched — afternoon scoreboard
+From discovery to patched — scoreboard
 ================================================
 
-Minutes 0–5   Network + host shields
+Shields       Network + host shields
               vDefend virtual patching at the vNIC (exploit dropped on the wire)
               HyperArmor hypervisor guardrails (no guest agents, no host reboot)
 
