@@ -59,6 +59,10 @@ On:
 - `aigateway` and `mcpserver`.
 - `dataseed`.
 - The database volume is 20Gi.
+- `swagger` with `swagger.artifacts`: the release artifacts of the running
+  build, at `https://mgmt-<hostname>/system/artifacts/` on the management
+  host only. The AgentMinder SDK wheel is under `agentsdk/`, and
+  `tanzu-apps` installs it from there.
 
 Off:
 
