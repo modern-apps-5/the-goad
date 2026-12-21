@@ -51,13 +51,13 @@ resources:
 # not here: python-3.14 is the platform's.
 images:
   - name: depot.kube-system.svc/music-store/store
-    newTag: 2744d7a1ec5c
+    newTag: 8c2ae7bb8017
   - name: depot.kube-system.svc/music-store/cart
-    newTag: 2744d7a1ec5c
+    newTag: 8c2ae7bb8017
   - name: depot.kube-system.svc/music-store/order
-    newTag: 2744d7a1ec5c
+    newTag: 8c2ae7bb8017
   - name: depot.kube-system.svc/music-store/chat
-    newTag: 2744d7a1ec5c
+    newTag: 8c2ae7bb8017
 
 # The GOAD CA, which the chat trusts for the model (scripts/goad-ca.sh
 # writes goad-ca.crt). The name gets a hash, so a new CA restarts the chat.
