@@ -13,10 +13,10 @@ spec:
         - name: order
           env:
             - name: ORDER_DB_PATH
-              value: /app/data/her-orders.db
+              value: /data/her-orders.db
           volumeMounts:
             - name: order-data
-              mountPath: /app/data
+              mountPath: /data
       volumes:
         - name: order-data
           persistentVolumeClaim:

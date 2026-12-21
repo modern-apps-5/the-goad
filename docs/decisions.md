@@ -2083,5 +2083,31 @@ CD's progressive syncs are off in the Argo CD Service, so every service
 on the line rolls at once. Each one still rolls one pod at a time, or
 recreates where it uses `Recreate`.
 
+The shop's code is not in a runnable image any more. The Dockerfile
+template (decision 48) builds an app volume: `FROM scratch`, with the
+service's code at `/` and its dependencies, installed with the line's own
+Python, at `/deps`. Each container runs the runtime unmodified, with the
+app volume mounted read-only at `/app` as a Kubernetes image volume, and
+`PYTHONPATH=/app/deps`. What a service writes goes outside `/app`: the
+cart's and orders' disks at `/data`, the store's uploaded covers in an
+`emptyDir` at `/uploads`.
+
+The ValidatingAdmissionPolicy `runtime-from-platform`, from
+`gitops/music-store-platform`, keeps it that way. In a namespace labelled
+`goad/runtime-managed`, which the ApplicationSet sets on `music-store`,
+a Deployment must name its line with `goad/runtime-line`, and each
+container must run a digest-pinned image from that line's repository. Its
+parameter is the pointer, applied as the ConfigMap `platform-runtimes`.
+It checks the repository, not the digest: the pointer and the shop sync
+in separate Applications, so an exact match would reject whichever came
+second during a patch.
+
+Cost, too: a dependency CVE, in Flask or psycopg2, still needs the app
+volume rebuilt, through the same pipeline. Native wheels are built for
+one minor's ABI (`cpython-314`, glibc), so a new line needs the app
+volumes rebuilt with it. `ImageVolume` is GA on the music store's VKS
+1.36.2, and an image volume mounts by tag: `ImageVolumeWithDigest` is
+off.
+
 Look again if: the lab gets a webhook path, or the Argo CD Service can
 turn on progressive syncs.

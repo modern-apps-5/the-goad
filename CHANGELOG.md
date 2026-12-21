@@ -3,6 +3,27 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-21 (Music store on the platform's Python)
+
+### Changed
+
+- The music store's services run the platform's Python runtime,
+  unmodified, from the pointer `gitops/runtimes/python.yaml`, with their
+  code as a read-only image volume at `/app` (decision 60). The Dockerfile
+  template now builds that app volume, `FROM scratch`, with the
+  dependencies in `/deps`. A Python patch is one commit to the pointer and
+  needs no rebuild.
+- The cart's and orders' disks mount at `/data`, not `/app/data`. The
+  sqlite files on them are unchanged.
+- The store saves uploaded covers to `UPLOAD_FOLDER`, an `emptyDir` at
+  `/uploads`, and serves them at `/uploads/covers/`.
+
+### Added
+
+- The ValidatingAdmissionPolicy `runtime-from-platform` in
+  `gitops/music-store-platform`: in the shop's namespace a Deployment
+  must name its runtime line and run that line's image by digest.
+
 ## 2026-12-21 (Python runtime pointer)
 
 ### Added
