@@ -90,7 +90,9 @@ resource "kubectl_manifest" "gitops_repository" {
 #   music-store-platform  gitops/music-store-platform: the ESO store, the
 #                         Gateway certificate, the platform tools' agent.
 #   music-store-apps      gitops/music-store-apps, into the namespace
-#                         music-store: the shop's containers.
+#                         music-store: the shop's containers. An
+#                         ApplicationSet makes this one, to give it the
+#                         Python runtime from gitops/runtimes (decision 60).
 #
 # The cluster name comes from its file, and Terraform registers that
 # cluster with Argo CD. On a first build the cluster does not exist yet
@@ -193,38 +195,77 @@ resource "kubectl_manifest" "music_store_cluster_entity" {
   depends_on = [terracurl_request.argocd_service_account_role]
 }
 
-resource "kubectl_manifest" "music_store_apps_application" {
+# The shop's Application, made by an ApplicationSet (decision 60). Its
+# git files generator reads the runtime pointer gitops/runtimes/python.yaml,
+# and the template sets the image python-3.14, the placeholder the shop's
+# containers run, to the digest there. A commit to the pointer re-renders
+# the Application and rolls every service onto the new Python, with no
+# change in gitops/music-store-apps and no rebuild.
+#
+# The generated Application keeps the name music-store-apps, so the
+# ApplicationSet adopts the one this root used to make (checked on this
+# Argo CD build, 2026-12-21). preserveResourcesOnDeletion keeps the shop
+# running if the ApplicationSet is ever deleted. GitHub cannot reach the
+# lab, so no webhook: the generator polls, and a pointer commit lands in
+# about 5 minutes.
+resource "kubectl_manifest" "music_store_apps_applicationset" {
   provider = kubectl.platform
 
   validate_schema = false
   yaml_body = yamlencode({
     apiVersion = "argoproj.io/v1alpha1"
-    kind       = "Application"
+    kind       = "ApplicationSet"
     metadata   = { name = "music-store-apps", namespace = local.platform_namespace }
     spec = {
-      project = "default"
-      source = {
-        repoURL        = var.gitops_repo.url
-        targetRevision = var.gitops_repo.revision
-        path           = "gitops/music-store-apps"
-        kustomize      = { patches = local.gitops_patches["music-store-apps"] }
+      goTemplate        = true
+      goTemplateOptions = ["missingkey=error"]
+      syncPolicy        = { preserveResourcesOnDeletion = true }
+      generators = [{
+        git = {
+          repoURL  = var.gitops_repo.url
+          revision = var.gitops_repo.revision
+          files    = [{ path = "gitops/runtimes/python.yaml" }]
+        }
+      }]
+      template = {
+        metadata = { name = "music-store-apps" }
+        spec = {
+          project = "default"
+          source = {
+            repoURL        = var.gitops_repo.url
+            targetRevision = var.gitops_repo.revision
+            path           = "gitops/music-store-apps"
+            kustomize = {
+              images  = ["python-3.14={{ index .data \"python-3.14\" }}"]
+              patches = local.gitops_patches["music-store-apps"]
+            }
+          }
+          destination = { name = "music-store-cluster", namespace = "music-store" }
+          # The namespace inside the VKS cluster is not a Supervisor
+          # Namespace, and nothing else creates it. Its label opts it into
+          # the admission policy runtime-from-platform
+          # (gitops/music-store-platform/runtime-policy.yaml).
+          syncPolicy = merge(local.retry_sync_policy, {
+            syncOptions              = ["CreateNamespace=true"]
+            managedNamespaceMetadata = { labels = { "goad/runtime-managed" = "true" } }
+          })
+        }
       }
-      destination = { name = "music-store-cluster", namespace = "music-store" }
-      # The namespace inside the VKS cluster is not a Supervisor Namespace,
-      # and nothing else creates it.
-      syncPolicy = merge(local.retry_sync_policy, { syncOptions = ["CreateNamespace=true"] })
     }
   })
 
   depends_on = [kubectl_manifest.music_store_cluster_entity]
 }
 
-# Renamed from music-store-dev-app (decision 45). The Application has no
-# finalizer, so replacing it leaves the shop running, and the new
-# Application takes the resources over by their tracking annotation.
-moved {
-  from = kubectl_manifest.music_store_dev_app_application
-  to   = kubectl_manifest.music_store_apps_application
+# The Application this root made before decision 60. Terraform forgets it
+# and does not delete it: the ApplicationSet above has adopted it. (It was
+# renamed from music-store-dev-app by decision 45; that move is applied.)
+removed {
+  from = kubectl_manifest.music_store_apps_application
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 # The platform engineer's part inside the VKS cluster: the ClusterSecretStore

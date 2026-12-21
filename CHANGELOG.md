@@ -3,6 +3,23 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-21 (Python runtime pointer)
+
+### Added
+
+- `gitops/runtimes/python.yaml`, the platform's Python runtime pointer:
+  the line `python-3.14` pinned to one digest of Bitnami's Python on
+  Photon 5 from Tanzu Hub (decision 60).
+
+### Changed
+
+- The Application `music-store-apps` is now made by an ApplicationSet of
+  the same name in `terraform/platform-engineer`. It reads the pointer
+  and sets the image `python-3.14` with `kustomize.images`. Nothing in the
+  shop names that image yet, so the shop runs as before. The
+  ApplicationSet adopts the existing Application, and Terraform forgets
+  the old one with a `removed` block, without deleting it.
+
 ## 2026-12-17 (MCP servers accept the gateway's audience)
 
 ### Fixed

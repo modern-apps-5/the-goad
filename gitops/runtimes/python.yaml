@@ -1,0 +1,23 @@
+# The platform's Python runtimes (decision 60): one digest-pinned image per
+# runtime line. Apps name a line, such as python-3.14, never an image. A
+# Python patch is one commit here, and every app on the line runs it with
+# no rebuild. A git revert is the rollback. A new minor is a new line,
+# which apps opt into themselves.
+#
+# The image is Bitnami's Python on Photon 5 from Tanzu Hub, run unmodified,
+# through the Harbor proxy cache (decision 46). Each pull is by digest, so
+# a tag Broadcom moves changes nothing until this file does.
+#
+# The same file is read twice:
+#   - the ApplicationSet music-store-apps (terraform/platform-engineer)
+#     reads data and sets the line's image on the shop with kustomize;
+#   - gitops/music-store-platform applies it as a ConfigMap in the
+#     cluster, the parameter of the admission policy that keeps apps from
+#     naming a runtime image themselves.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-runtimes
+  namespace: platform-runtimes
+data:
+  python-3.14: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.10-photon-5-r1@sha256:026afbb68e8d209c07bf5c1bec75ba0e63fde579932f1b211b342da343df307e

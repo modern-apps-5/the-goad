@@ -2051,3 +2051,37 @@ chart's self-signed certificate; the wheel's sha256 is logged.
 
 Look again if: Broadcom publishes the SDK on a package index, or the
 management host gets a certificate from the GOAD CA.
+
+## 60. The platform owns the music store's Python runtime, through one pointer in git
+
+The Python a service runs is the platform engineer's choice, not the
+service's. `gitops/runtimes/python.yaml` maps a runtime line,
+`python-3.14`, to one digest-pinned image: Bitnami's Python on Photon 5
+from Tanzu Hub, through the Harbor proxy cache (decision 46), run
+unmodified. The shop's containers name only the placeholder
+`python-3.14`. The ApplicationSet `music-store-apps`, from
+`terraform/platform-engineer`, reads the pointer with a git files
+generator and sets the image with `kustomize.images` in the Application
+it makes. That Application keeps the name `music-store-apps`, so the
+ApplicationSet adopted the one Terraform used to make, in place.
+
+A Python patch is one commit to the pointer. Argo CD rolls every service
+on the line onto it with no change in `gitops/music-store-apps` and no
+image build. A `git revert` is the rollback. A new minor is a new line,
+which a service moves to itself.
+
+Why: this is the Cloud Foundry model, where the platform patches the
+stack under every app, on Kubernetes with off-the-shelf parts. The
+pattern was tried in a lab first, against a mutating admission policy,
+Cloud Native Buildpacks rebase and Brewlet. The admission policy still
+needs every Deployment touched and overrides `kubectl rollout undo`.
+Rebase cannot patch the Python a buildpack installs.
+
+Cost: GitHub cannot reach the lab, so there is no webhook. The generator
+polls, and a pointer commit reaches the pods in about 5 minutes. Argo
+CD's progressive syncs are off in the Argo CD Service, so every service
+on the line rolls at once. Each one still rolls one pod at a time, or
+recreates where it uses `Recreate`.
+
+Look again if: the lab gets a webhook path, or the Argo CD Service can
+turn on progressive syncs.
