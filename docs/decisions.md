@@ -2111,3 +2111,49 @@ off.
 
 Look again if: the lab gets a webhook path, or the Argo CD Service can
 turn on progressive syncs.
+
+## 61. Each MCP server accepts only tokens issued for it, and the gateway has its own
+
+The agents call the MCP servers through AgentMinder's gateway. There are
+two tokens. The agent's is for the gateway: its audience is the gateway
+route, and it carries intents, which the gateway's policy turns into tools.
+The gateway's is for the MCP server: its audience is the server's own URL,
+and its scopes are the names of the server's tools. The gateway gets it
+from AgentMinder with a client of its own, one for each server, and never
+forwards the agent's.
+
+An MCP server accepts a token only if its audience is the server's own URL,
+and lets it use only the tools its scope names. An intent grants nothing at
+a server.
+
+AgentMinder calls this the Credential mode of an AI Resource Server. On the
+upgrade to 4.2 the servers were set to Passthrough, which forwards the
+agent's token, and the MCP servers were made to accept the gateway route as
+an audience so that the agents kept working. This replaces that.
+
+Why:
+
+- The [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+  says a server must accept only tokens issued for it, and its security
+  guide calls forwarding a client's token an anti-pattern.
+- [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html) says a resource
+  server must check on every request that the token covers that action.
+- AgentMinder engineering recommends it: the agent uses an AgentMinder
+  identity, and the gateway exchanges it for the token the server needs.
+
+Never grant a tool scope to an agent. A tool scope is what a server acts
+on, and agents get intents.
+
+Cost: five objects for each server. AgentMinder finds the app for a token
+request by its primary audience only, and the resource server's is its
+gateway route, so the server's URL needs an app of its own. An MCP server
+sees one caller, the gateway: which agent called is in AgentMinder's logs.
+The gateway caches its token for up to five minutes, so a tool added in
+`agentminder.tf` can take that long to reach an agent.
+
+The servers still have public routes. Limiting who can reach them on the
+network is separate work.
+
+Look again if: AgentMinder can issue the server's token from the AI
+Resource Server itself, which removes the extra app, or a server has to
+know which agent is calling.

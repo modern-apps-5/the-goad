@@ -10,6 +10,8 @@
 #   policies      each diagnostic client may use its own server's tools,
 #                 and every client is in AuthClientPolicy.
 #
+# How the gateway logs in to the MCP servers is in backend-auth.tf.
+#
 # The payloads follow the agentminder-mcp-demo Ansible modules: the whole app
 # on every PUT, and the client named inside the policy's rule.
 
@@ -87,8 +89,13 @@ locals {
         mcpIgnoreSslValidation        = true
         mcpRequireAccessToken         = true
         mcpDiscoverRequireAccessToken = true
-        enforcePolicies               = true
-        resScope                      = "urn:rs:${s.name}"
+        # The gateway sends the server its own token, from the credential in
+        # backend-auth.tf, never the agent's. A string, written the way
+        # AgentMinder returns it: jsonencode has no space, and would show as
+        # a change on every plan.
+        mcpAuthConfig   = "{\"authTypes\": [\"oauth\"]}"
+        enforcePolicies = true
+        resScope        = "urn:rs:${s.name}"
         resourceServerScopes = flatten([
           for tool in s.tools : [
             { scope = tool, description = tool, label = tool, consentRequired = false, isDefaultScope = true, risk = "normal" },
@@ -108,8 +115,9 @@ locals {
 # The agents ask for tokens for the server's gateway route, so that is the
 # primary audience. The route is made from the app's ID, which exists only
 # after the create. So two resources: this one creates and deletes the app,
-# with the backend as a first audience, and mcp_server_config below puts
-# the whole app with the gateway route. This one never updates.
+# with a placeholder audience, and mcp_server_config below puts the whole
+# app with the gateway route. This one never updates. The placeholder is not
+# the server's URL, which is backend_app's primary audience.
 resource "restapi_object" "mcp_server" {
   for_each = local.mcp_server_apps
 
@@ -117,7 +125,7 @@ resource "restapi_object" "mcp_server" {
   id_attribute = "appId"
   destroy_path = "/admin/v1/Apps/{id}?force=true"
   data = jsonencode(merge(each.value.body, {
-    primaryAudience = each.value.backend
+    primaryAudience = "urn:goad:pending:${each.value.body.name}"
   }))
 
   # Not ignore_all_server_changes: with it, restapi plans the old response
@@ -155,6 +163,9 @@ resource "restapi_object" "mcp_server_config" {
   }))
 
   ignore_server_additions = true
+
+  # Switching to the credential before it exists would refuse every call.
+  depends_on = [restapi_object.backend_credential]
 }
 
 # --- Clients ---
