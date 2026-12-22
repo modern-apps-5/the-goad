@@ -2,9 +2,12 @@
 # music-store. Argo CD syncs this directory with the Application
 # music-store-apps into the namespace music-store.
 #
-# The storefront: store, cart, order, and chat, from the images built from
-# apps/music-store (decision 48), with /health on cart, order, and chat.
-# images: below sets their tag.
+# The storefront: store, cart, order, and chat, with /health on cart,
+# order, and chat. Each runs the platform's Python runtime, the placeholder
+# image python-3.14 that the ApplicationSet music-store-apps sets from
+# gitops/runtimes/python.yaml (decision 60). Its code is an app volume, the
+# image built from apps/music-store (decision 48); images: below sets
+# their tag.
 # The shop is published through Gateway API, not an Ingress: the Gateway
 # metal-store in namespace default (gateway-metal-store.yaml), its
 # HTTPRoute for music.goad.gpu.set.lab, and the Avi WAF L7Rule the route
@@ -42,17 +45,19 @@ resources:
   - external-secrets.yaml
   - network-policy.yaml
 
-# The images the workflow music-store-images.yml builds from
+# The app volumes the workflow music-store-images.yml builds from
 # apps/music-store. Its pull request sets newTag; merging it deploys.
+# Kustomize sets the tag on volumes[].image.reference too. The runtime is
+# not here: python-3.14 is the platform's.
 images:
   - name: depot.kube-system.svc/music-store/store
-    newTag: 2744d7a1ec5c
+    newTag: 8c2ae7bb8017
   - name: depot.kube-system.svc/music-store/cart
-    newTag: 2744d7a1ec5c
+    newTag: 8c2ae7bb8017
   - name: depot.kube-system.svc/music-store/order
-    newTag: 2744d7a1ec5c
+    newTag: 8c2ae7bb8017
   - name: depot.kube-system.svc/music-store/chat
-    newTag: 2744d7a1ec5c
+    newTag: 8c2ae7bb8017
 
 # The GOAD CA, which the chat trusts for the model (scripts/goad-ca.sh
 # writes goad-ca.crt). The name gets a hash, so a new CA restarts the chat.

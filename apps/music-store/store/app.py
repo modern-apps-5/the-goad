@@ -20,7 +20,9 @@ DB_PORT = os.environ.get('DB_PORT', '5432')
 DB_NAME = os.environ.get('DB_NAME', 'music_store')
 DB_USER = os.environ.get('DB_USER', 'music_user')
 DB_PASSWORD = os.environ.get('DB_PASSWORD', '')
-UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), 'static', 'covers')
+# Uploaded covers. The code is read-only (an image volume), so the
+# deployment points this at a writable directory; the route below serves it.
+UPLOAD_FOLDER = os.environ.get('UPLOAD_FOLDER', os.path.join(os.path.dirname(__file__), 'static', 'covers'))
 
 def get_db_connection():
     """Get database connection"""
@@ -1743,7 +1745,7 @@ def add_album():
             save_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
             i += 1
         cover_file.save(save_path)
-        cover_path = url_for('static', filename=f'covers/{filename}')
+        cover_path = url_for('uploaded_cover', filename=filename)
     elif cover_url:
         cover_path = cover_url
     with get_db_connection() as conn:
@@ -1752,6 +1754,10 @@ def add_album():
                        (name, artist, price, cover_path))
         conn.commit()
     return redirect(url_for('index'))
+
+@app.route('/uploads/covers/<path:filename>')
+def uploaded_cover(filename):
+    return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
 
 @app.route('/delete/<int:album_id>', methods=['POST'])
 def delete_album(album_id):
