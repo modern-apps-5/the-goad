@@ -2070,6 +2070,19 @@ on the line onto it with no change in `gitops/music-store-apps` and no
 image build. A `git revert` is the rollback. A new minor is a new line,
 which a service moves to itself.
 
+Renovate moves the pointer. The workflow `renovate.yml` runs every hour
+on a GitHub-hosted runner, looks each line's tag up on Broadcom's registry
+and opens a pull request with the new tag and digest. It takes patches
+only: a new minor is a new line, added by hand. The workflow
+`verify-runtime.yml` checks every line in a pointer pull request with
+cosign: the image must be signed with Broadcom's TrueSource key,
+`.github/cosign/truesource.pub`, and carry SLSA provenance. A runtime
+patch merges itself once that check passes, so a signed patch reaches the
+shop with no human step. Renovate's token is the repository secret
+`RENOVATE_TOKEN`, because pull requests opened with `GITHUB_TOKEN` start
+no workflows. The Broadcom login for both is a copy in repository
+secrets, because the `lab` environment only serves `main`.
+
 Why: this is the Cloud Foundry model, where the platform patches the
 stack under every app, on Kubernetes with off-the-shelf parts. The
 pattern was tried in a lab first, against a mutating admission policy,

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "prHourlyLimit": 0,
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The platform's runtime lines (decision 60). The pointer keeps the Harbor proxy-cache path the clusters pull from. Renovate looks the tag up on Broadcom's registry directly, which lists every release and not only what Harbor has cached, and rewrites only the tag and digest. Tags are <version>-photon-5-r<build>. A higher build is an image rebuild on the same language version.",
+      "managerFilePatterns": [
+        "/^gitops/runtimes/[^/]+\\.yaml$/"
+      ],
+      "matchStrings": [
+        "\\s(?<line>[a-z]+-\\d+\\.\\d+): (?<depName>[^\\s@]+/photon-5/[a-z-]+):(?<currentValue>[^\\s@:]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>photon-5)-r(?<build>\\d+)$",
+      "depTypeTemplate": "runtime-line",
+      "packageNameTemplate": "{{{replace 'depot.kube-system.svc/tanzu-platform-content/' 'tanzu-platform-content.packages.broadcom.com/' depName}}}"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Offer a patch within the current minor even when a newer minor exists.",
+      "matchDepTypes": [
+        "runtime-line"
+      ],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "A runtime line only takes patches. A new minor is a new line, which the platform engineer adds by hand and apps opt into.",
+      "matchDepTypes": [
+        "runtime-line"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Runtime patches merge on their own, like a stemcell bump, once verify-runtime has checked Broadcom's signature and provenance. The merge is the rollout: Argo CD injects the pointer into every app on the line.",
+      "matchDepTypes": [
+        "runtime-line"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "digest"
+      ],
+      "groupName": "runtime patches",
+      "commitMessageTopic": "runtime {{depName}}",
+      "automerge": true,
+      "automergeType": "pr"
+    }
+  ],
+  "platformAutomerge": false
+}

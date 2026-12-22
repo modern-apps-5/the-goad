@@ -1,0 +1,69 @@
+# The gate on the runtime pointer (decision 60). Every runtime line in
+# gitops/runtimes must be signed by Broadcom and carry SLSA provenance
+# before a pull request can merge, Renovate's automerge included. It is one
+# check for every app, at the one place a runtime enters the platform.
+#
+# Key: .github/cosign/truesource.pub, from
+# https://app-catalog.vmware.com/.well-known/cosign.pub, SHA256 thumbprint
+# D0:C7:C4:58:04:A0:A2:45:87:14:FE:8B:A8:AB:1B:58:DC:23:B6:8F:B0:33:91:53:6C:69:DB:75:50:52:F2:4E
+# The signatures are not in a public transparency log, hence
+# --insecure-ignore-tlog.
+#
+# The Broadcom login is a repository secret, not the lab environment's,
+# because the lab environment only serves main. Pull requests from forks get
+# no secrets, so they fail here.
+name: verify-runtime
+
+on:
+  pull_request:
+    paths:
+      - gitops/runtimes/**
+      - .github/cosign/**
+      - .github/workflows/verify-runtime.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: tanzu-platform-content.packages.broadcom.com
+          username: ${{ secrets.BROADCOM_REGISTRY_USERNAME }}
+          password: ${{ secrets.BROADCOM_REGISTRY_TOKEN }}
+
+      # A pointer holds the clusters' Harbor proxy-cache path. Verify the
+      # same digest at Broadcom's registry, and refuse anything that is not
+      # a digest-pinned TrueSource image.
+      - name: Verify signature and provenance of every runtime line
+        run: |
+          set -euo pipefail
+          proxy=depot.kube-system.svc/tanzu-platform-content/
+          upstream=tanzu-platform-content.packages.broadcom.com/
+          for file in gitops/runtimes/*.yaml; do
+            [ "$(yq '.kind' "$file")" = ConfigMap ] || continue
+            yq '.data | to_entries | .[] | .key + " " + .value' "$file" |
+            while read -r line image; do
+              if [[ ! $image =~ ^"$proxy"[a-z0-9/._-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}$ ]]; then
+                echo "::error file=$file::$line is not a digest-pinned image under $proxy"
+                exit 1
+              fi
+              image=${upstream}${image#"$proxy"}
+              name=${image%@*}
+              ref="${name%:*}@${image#*@}"
+              echo "::group::$line ($ref)"
+              cosign verify --key .github/cosign/truesource.pub \
+                --insecure-ignore-tlog "$ref" > /dev/null
+              cosign verify-attestation --key .github/cosign/truesource.pub \
+                --insecure-ignore-tlog --type slsaprovenance1 "$ref" > /dev/null
+              echo "::endgroup::"
+              echo "$line: signed by Broadcom, SLSA provenance verified"
+            done
+          done

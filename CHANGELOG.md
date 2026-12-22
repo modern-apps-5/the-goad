@@ -3,6 +3,28 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-22 (Renovate patches the Python runtime)
+
+### Added
+
+- Renovate, `renovate.json` and the workflow `renovate.yml`: every hour it
+  opens a pull request when Broadcom releases a patch of a runtime line
+  in `gitops/runtimes` (decision 60). Patches merge themselves once
+  checked.
+- The workflow `verify-runtime.yml`: a pull request that changes a
+  runtime pointer must name images signed by Broadcom, with SLSA
+  provenance. The key is `.github/cosign/truesource.pub`.
+- `demos/from-discovery-to-patched/runtime-back.sh`, which sets the shop
+  one Python patch back before Act 4.
+
+### Changed
+
+- Act 4 of `demos/from-discovery-to-patched` patches the real music store:
+  Renovate's pull request on the runtime pointer, its signature check,
+  and Argo CD rolling every service. The example PHP manifest is gone.
+- `demos/golden-path` step 2 shows the app volume Dockerfile and the
+  runtime pointer.
+
 ## 2026-12-21 (Music store on the platform's Python)
 
 ### Changed

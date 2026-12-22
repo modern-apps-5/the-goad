@@ -58,7 +58,7 @@ fi
 say
 
 say "Placeholders for v1 (wire when your environment has them):"
-say "  - TrueSource PHP patched OCI tag for Tanzu buildpack and Image Volume"
+say "  - TrueSource PHP patched release for the Tanzu buildpack"
 say "  - HyperArmor console in VCF"
 say "  - Salt state remediate.php_cve under salt/states/"
 say

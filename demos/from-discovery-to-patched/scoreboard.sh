@@ -16,7 +16,7 @@ Same day      Tanzu Platform custom apps
               TrueSource-hardened PHP buildpack → rolling restage, zero app code edits
 
 Same day      VKS container apps
-              Kubernetes Image Volume → bump OCI runtime tag, no image rebuild CI
+              Signed TrueSource runtime pointer bump → every app, code as Image Volume, no rebuild
 
 Same day      VM fleet
               Salt discovery (pkg.version) + remediate state → patched minions
