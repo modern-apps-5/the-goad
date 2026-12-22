@@ -79,14 +79,19 @@ Tab 2, Tanzu Hub, then tab 3, the Dockerfile.
 **Show**
 
 - In Tanzu Hub, the Bitnami Python image on Photon 5.
-- In the Dockerfile, the `FROM` line:
+- In the Dockerfile, the `FROM` line of the first stage:
   `depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:...`.
-- The `USER 1000:1000` line.
+  It installs the service's dependencies with that Python.
+- The second stage, `FROM scratch`: the image holds the code and its
+  dependencies, and no Python.
+- `gitops/runtimes/python.yaml`: the one image every service runs, pinned
+  by digest. The code mounts into it as a read-only image volume.
 
-**Why**: every image starts from a base Broadcom builds and maintains,
-not one from Docker Hub. It is pulled through the lab's own Harbor, a
-proxy cache the cloud admin owns, so builds need no Broadcom login. One
-template, owned by the platform engineer, for every Python service.
+**Why**: every service runs a runtime Broadcom builds and maintains, not
+one from Docker Hub. It is pulled through the lab's own Harbor, a proxy
+cache the cloud admin owns, so builds need no Broadcom login. The
+platform engineer owns the template and the runtime, so a Python patch is
+one commit to the pointer and never a rebuild of the apps.
 
 ### 3. Change the code (1:40)
 
@@ -135,7 +140,7 @@ Tab 4, the finished run, then the pull request it opened.
 
 **Show**
 
-- The run's summary: four images,
+- The run's summary: four app volumes,
   `depot.kube-system.svc/music-store/<service>:<tag>`.
 - The pull request "Deploy the music store images `<tag>`": its diff
   changes `newTag` in `gitops/music-store-apps/kustomization.yaml`.
@@ -152,7 +157,8 @@ if it has not synced yet.
 **Show**
 
 - The new ReplicaSets and pods coming up, the old ones going.
-- A pod's image: the new tag.
+- A pod's `app` volume: the new tag. Its image, the Python runtime, is
+  unchanged.
 
 **Why**: Argo CD deploys what git says. No one ran `kubectl`.
 

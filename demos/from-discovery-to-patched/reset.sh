@@ -4,7 +4,8 @@
 #   demos/from-discovery-to-patched/reset.sh
 #
 # - vDefend: DETECT on users-vm-inbound if NSX_* is set (same as patch.sh off).
-# - VKS: delete the example Deployment if kubectl context is set.
+# - Renovate: turn renovate.yml back on if Act 4 did not (needs gh). Its
+#   next hourly run brings the shop's Python patch back.
 #
 # Prints no secret.
 set -euo pipefail
@@ -17,11 +18,11 @@ else
   echo "NSX_* not set — skip vDefend reset (run patch.sh off manually if needed)."
 fi
 
-if command -v kubectl >/dev/null 2>&1 && kubectl config current-context >/dev/null 2>&1; then
-  if kubectl -n music-store get deployment php-web-app-example >/dev/null 2>&1; then
-    echo "Deleting example deployment php-web-app-example in music-store"
-    kubectl -n music-store delete -f "$here/manifests/php-web-app-image-volume.yaml" --ignore-not-found
-  fi
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  echo "Renovate: turning renovate.yml on"
+  gh workflow enable renovate.yml -R modern-apps-5/the-goad
+else
+  echo "gh not logged in — skip (run: gh workflow enable renovate.yml -R modern-apps-5/the-goad)."
 fi
 
 echo "Done."

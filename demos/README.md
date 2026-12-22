@@ -17,7 +17,7 @@ the demo, and the scripts and manifests it runs.
 | [golden-path](golden-path) | One line of the shop's code, from a commit to production: GitHub Actions, a Tekton build on a trusted Tanzu Hub base image, Harbor, a deploy pull request, and Argo CD |
 | [vm-service-gitops](vm-service-gitops) | The users VM run from git with VM Service and Argo CD: a resize by pull request that waits for a power cycle, Argo CD undoing a change by hand and making a deleted VM again, and a snapshot to roll its disk back |
 | [vdefend-virtual-patching](vdefend-virtual-patching) | An exploit against the users VM (Apache CVE-2021-41773) logged in detect mode and reset in prevent mode by vDefend Distributed IDPS, while the VM's health check still answers |
-| [from-discovery-to-patched](from-discovery-to-patched) | From a critical PHP advisory through same-day shields and patches: vDefend and HyperArmor buy time, TrueSource on Tanzu and VKS Image Volumes, Salt on VMs, and vDefend compensating control for COTS |
+| [from-discovery-to-patched](from-discovery-to-patched) | From a critical PHP advisory through same-day shields and patches: vDefend and HyperArmor buy time, TrueSource on Tanzu, the music store's Python runtime patched by Renovate on VKS, Salt on VMs, and vDefend compensating control for COTS |
 
 ## What a demo folder holds
 
