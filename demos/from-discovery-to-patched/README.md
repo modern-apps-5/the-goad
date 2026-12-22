@@ -11,8 +11,8 @@ controls where code changes are impossible.
 On the built lab today, Act 2 can reuse the live vDefend flow from
 [demos/vdefend-virtual-patching](../vdefend-virtual-patching) (Apache
 CVE-2021-41773 on `music-users`) while the cast narrates the PHP RCE scenario.
-Acts 3, 4, and 5 include example manifests and commands marked
-**placeholder** until TrueSource feeds, Tanzu buildpack wiring, Salt
+Act 4 is live: the music store's Python runtime, patched by Renovate.
+Acts 3 and 5 include example commands marked **placeholder** until TrueSource feeds, Tanzu buildpack wiring, Salt
 remediation states, and HyperArmor UI access are hooked to this demo path.
 
 ## Files in this folder
@@ -21,9 +21,9 @@ remediation states, and HyperArmor UI access are hooked to this demo path.
 |---|---|
 | `README.md` | This run-of-show: pre-flight, the six-act role-play script with the technical steps for each act, and reset. |
 | `check.sh` | Pre-flight. Checks what the lab already has: shop health, Salt DNS, optional vDefend and kubectl. |
-| `reset.sh` | Puts back anything this demo changed on the lab (vDefend rule, example VKS manifest). |
+| `reset.sh` | Puts back anything this demo changed on the lab (vDefend rule, the Renovate workflow). |
 | `scoreboard.sh` | Prints the closing scoreboard for Act 6. |
-| `manifests/php-web-app-image-volume.yaml` | Example VKS Deployment using a Kubernetes Image Volume for a patched PHP OCI artifact (**placeholder** image tags). |
+| `runtime-back.sh` | Before Act 4: puts the music store one Python patch back and turns Renovate off until the act. |
 | `examples/blast-radius.txt` | Sample terminal output for Act 1 when a live threat-intel feed is not wired yet. |
 
 Related demos and git you will point at:
@@ -33,6 +33,7 @@ Related demos and git you will point at:
 | [vdefend-virtual-patching](../vdefend-virtual-patching) | Live east-west exploit, detect, and virtual patch on `music-users`. |
 | [agentic-ops-automation](../agentic-ops-automation) | Optional Act 1 screen: incident chat and agents on Tanzu Platform. |
 | `terraform/security-admin/idps.tf` | IDPS policy as code; permanent virtual patch via pull request. |
+| `gitops/runtimes/python.yaml` | Act 4: the platform's Python runtime pointer, which Renovate patches. |
 | `salt/states/music-users/` | Today: users service release via git; **placeholder** `remediate.php_cve` state for Act 5. |
 
 ## Placeholders
@@ -42,11 +43,10 @@ environment, prepared screenshots, or by narration:
 
 | Placeholder | Used in | Today |
 |---|---|---|
-| Broadcom TrueSource catalog and patched PHP artifacts | Acts 3 and 4 | Not configured in this repo; use the TrueSource catalog of your environment or screenshots. |
+| Broadcom TrueSource catalog and patched PHP artifacts | Act 3 | Not configured in this repo; use the TrueSource catalog of your environment or screenshots. |
 | Tanzu Platform PHP Buildpack / Stack update | Act 3 | Not wired to a TrueSource release yet. |
 | VMware HyperArmor console | Act 2 | Not configured in this repo; use your environment's VCF security console or slides. |
 | Salt state `remediate.php_cve` | Act 5 | Not in git yet; run the discovery command only, or show the Salt UI. |
-| Act 4 Image Volume registry host and tags | Act 4 | Example values (`truesource.registry.internal`, `storefront:2.4`). |
 
 ## Cast & Roles
 
@@ -79,8 +79,10 @@ environment, prepared screenshots, or by narration:
 - For Act 2 on the built lab: the same access as
   [vdefend-virtual-patching](../vdefend-virtual-patching) (`kubectl`,
   NSX Manager login, optional `NSX_*` env vars for `patch.sh`).
-- For Act 4: `kubectl` on the music store VKS cluster (same kubeconfig
-  steps as vdefend-virtual-patching).
+- For Act 4: `gh`, logged in with write access to
+  `modern-apps-5/the-goad`, a VCF Automation login to Argo CD in
+  namespace `platform-<suffix>`, and optionally `kubectl` on the music
+  store VKS cluster (same kubeconfig steps as vdefend-virtual-patching).
 - For Act 5: login to VMware Salt at `https://salt.goad.gpu.set.lab`
   (**placeholder** remediation state) or `salt` CLI from a jump host on
   the lab network.
@@ -115,6 +117,18 @@ export NSX_HOST=nsx01.gpu.set.lab NSX_USER=<your NSX user>
 read -rs NSX_PASSWORD && export NSX_PASSWORD
 ```
 
+### Put the shop one Python patch back (Act 4)
+
+Run this at least 10 minutes before the demo:
+
+```bash
+demos/from-discovery-to-patched/runtime-back.sh
+```
+
+It turns off the workflow `renovate.yml`, and merges a pull request that
+sets `python-3.14` back to its last value. Check in Argo CD that
+`music-store-apps` is Synced and Healthy again.
+
 ### Pre-flight: check the lab
 
 ```bash
@@ -132,10 +146,11 @@ Ends with `Ready for the demo.` when the shop answers, Salt resolves, and
 3. NSX Manager, project `goad`, Security, IDS/IPS & Malware Prevention.
 4. **Placeholder**: VCF / VMware HyperArmor posture view.
 5. **Placeholder**: Broadcom TrueSource catalog for PHP runtime.
+   GitHub: `gitops/runtimes/python.yaml` for Act 4.
 6. Tanzu Platform or Hub, org `Goad`, for buildpack / space context.
 7. VMware Salt, `https://salt.goad.gpu.set.lab`.
-8. GitHub: `terraform/security-admin/idps.tf` and
-   `demos/from-discovery-to-patched/manifests/php-web-app-image-volume.yaml`.
+8. GitHub: `terraform/security-admin/idps.tf`.
+9. Argo CD, Application `music-store-apps`.
 
 ---
 
@@ -248,53 +263,59 @@ vendor-hardened PHP same day, without a ticket per app team.
 
 ## Act 4: Decoupled K8s Patching — TrueSource + VKS Image Volumes
 
-**Screen:** *Will switches to a terminal connected to a **vSphere Kubernetes Service (VKS)** cluster, showing a Deployment YAML.*
+**Screen:** *Will shows GitHub: the music store's runtime pointer, then the pull request Renovate opens against it.*
 
-* **Will (Platform Engineering):** "Now let's tackle our containerized PHP apps running on **VKS**. Historically, patching a shared runtime or library in Kubernetes was painful—you had to rebuild, re-scan, and re-push massive container images for every single app."
-* **Will (Platform Engineering):** "Here, we're taking advantage of Kubernetes' **Image Volumes** capability (stable in Kubernetes), which lets us mount an OCI artifact directly into a Pod as a **read-only volume**. Instead of baking PHP libraries or runtime configs into every app image, we decouple them."
+* **Will (Platform Engineering):** "Now our containerized apps on **VKS**. Historically, patching a shared runtime in Kubernetes was painful—you had to rebuild, re-scan, and re-push a container image for every single app."
+* **Will (Platform Engineering):** "Not here. Our apps never pick their runtime. Each one names a runtime line, and the platform owns one pointer in git that maps that line to a **TrueSource** image, pinned by digest. The app's own code rides along as a read-only **Kubernetes Image Volume**."
+* *(Will turns the patch bot back on and runs it.)*
+* **Will (Platform Engineering):** "Renovate found the patched TrueSource build and opened a pull request. It changes one line: the tag and the digest. Before anything merges, a check proves Broadcom signed this exact image and that it carries SLSA provenance."
+* *(Will merges the pull request and switches to Argo CD.)*
+* **Will (Platform Engineering):** "That merge was the whole rollout. Argo CD puts the new runtime under every service on the line. No app rebuilds, no CI queue, no developer tickets. Our VKS estate is officially patched."
 
-*(Will highlights the `volumes` block in `deployment.yaml`):*
+**Technical run** — browser on GitHub and Argo CD, and a terminal
+logged in with `gh`.
 
-```yaml
-spec:
-  containers:
-    - name: php-web-app
-      image: registry.internal/apps/storefront:2.4
-      volumeMounts:
-        - name: php-runtime-patch
-          mountPath: /opt/php-runtime
-          readOnly: true
-  volumes:
-    - name: php-runtime-patch
-      image:
-        reference: truesource.registry.internal/php-runtime:8.3.14-patched
-        pullPolicy: IfNotPresent
-```
+Before the act, run `runtime-back.sh` (see [Before the demo](#before-the-demo)),
+so the shop runs one Python patch back and Renovate has a patch to bring.
 
-* **Will (Platform Engineering):** "Look how clean that is. I'm bumping the `volumes[].image.reference` to the new hardened TrueSource OCI tag and applying the manifest."
+1. GitHub, `gitops/runtimes/python.yaml`.
 
-```bash
-kubectl apply -f deployment.yaml
-kubectl rollout status deployment/php-web-app
-```
+   **Show**: the line `python-3.14`, one TrueSource image pinned by digest.
+   Then `gitops/music-store-apps/workloads.yaml`: every container's
+   `image` is `python-3.14`, and its code is an `image` volume at `/app`.
 
-* **Will (Platform Engineering):** "Kubelet pulls the patched TrueSource OCI artifact once per node and mounts it read-only into our pods. No bloated container rebuilds, no waiting on CI pipelines, and a much smaller attack surface. Our VKS estate is officially patched."
+2. Turn Renovate on and run it:
 
-**Technical run** — terminal with kubeconfig on the music store cluster.
+   ```bash
+   gh workflow enable renovate.yml -R modern-apps-5/the-goad
+   gh workflow run renovate.yml -R modern-apps-5/the-goad
+   ```
 
-- In the lab, `deployment.yaml` is
-  `manifests/php-web-app-image-volume.yaml`: the app image stays on
-  `storefront:2.4`; the patched runtime mounts read-only via
-  `volumes[].image.reference` (**placeholder** registry host and tags).
+   It opens the pull request "Update runtime patches" in about two
+   minutes.
 
-  ```bash
-  # Example only — adjust namespace and image tags for your lab
-  kubectl apply -f demos/from-discovery-to-patched/manifests/php-web-app-image-volume.yaml
-  kubectl -n music-store rollout status deployment/php-web-app-example --timeout=120s
-  ```
+3. The pull request.
 
-**Why**: Kubernetes Image Volumes decouple shared runtime patches from
-per-app image rebuilds and CI queues.
+   **Show**: the diff, one line, tag and digest. The check
+   `verify-runtime`, and its log: `python-3.14: signed by Broadcom, SLSA
+   provenance verified`.
+
+   Merge it. Renovate would merge it on its next hourly run by itself.
+
+4. Argo CD, Application `music-store-apps`. Click Refresh.
+
+   **Show**: the four Deployments rolling. A pod's image is the new
+   digest. No `music-store-images` run started in GitHub Actions.
+
+   ```bash
+   kubectl -n music-store get pods \
+     -o custom-columns='POD:.metadata.name,RUNTIME:.status.containerStatuses[0].imageID'
+   ```
+
+**Why**: the platform owns the runtime, so one reviewed, signature-checked
+commit patches every app on it. The apps' images hold only their code and
+are never rebuilt for a runtime patch. In the shop's namespace an
+admission policy refuses a Deployment that brings its own runtime.
 
 ---
 
@@ -350,7 +371,7 @@ where you cannot touch the appliance.
 * **Niran (AI Guy):** "Let's look at what we just pulled off—**from discovery to patched** across four completely different workload types:
   * **Immediate Containment:** Chris and Thomas stopped the exploit on the wire with **vDefend Virtual Patching**, while Ronak confirmed our ESX hosts were locked down with **VMware HyperArmor**.
   * **Custom Apps:** Will patched every **Tanzu Platform** app with a **TrueSource** Buildpack restage—zero dev tickets.
-  * **Kubernetes:** Will decoupled and patched **VKS** workloads using **TrueSource** and **Kubernetes Image Volumes**—zero image rebuilds.
+  * **Kubernetes:** Will patched every **VKS** app with one signed **TrueSource** runtime bump, the apps' code riding along as **Kubernetes Image Volumes**—zero image rebuilds.
   * **VMs & COTS:** Ronak discovered and patched the VM blind spot with **Salt**, while **vDefend** keeps our unpatchable COTS apps protected."
 * **Niran (AI Guy):** "Zero emergency outages, zero panic-patching, and full defense-in-depth from the hypervisor to the app layer. Thanks, team—and now we can actually go back to our sprint."
 
@@ -363,7 +384,7 @@ demos/from-discovery-to-patched/scoreboard.sh
 **Show**
 
 - Network and hypervisor shields up.
-- Tanzu restage, VKS image volume bump, Salt VM remediation.
+- Tanzu restage, VKS runtime pointer bump, Salt VM remediation.
 - COTS: virtual patch until vendor patch—zero emergency outage narrative.
 
 **Why**: discovery to patched across every workload type, with layers that
@@ -378,7 +399,8 @@ demos/from-discovery-to-patched/reset.sh
 ```
 
 - Turns vDefend `users-vm-inbound` back to Detect if you used `patch.sh on`.
-- Deletes the example Deployment if you applied the Image Volume manifest.
+- Turns `renovate.yml` back on if Act 4 did not. Renovate brings the
+  shop's patch back on its next hourly run.
 
 Check:
 
@@ -394,9 +416,15 @@ demos/vdefend-virtual-patching/patch.sh status   # DETECT, when NSX_* set
 - **Act 2: no IDPS events.** Same as
   [vdefend-virtual-patching](../vdefend-virtual-patching): IDPS enabled on
   the cluster, group `music-users` matches the VM label.
-- **Act 4: Image Volume not supported.** Image Volumes need a VKS /
-  Kubernetes version that supports `volume.image` on the cluster; use the
-  manifest as a slide-only backup.
+- **Act 4: Renovate opens no pull request.** `runtime-back.sh` did not
+  run, or Renovate already merged the patch. The run's log names the
+  updates it found. A run that fails at login means the repository
+  secrets `RENOVATE_TOKEN` or `BROADCOM_REGISTRY_*` are missing or
+  expired.
+- **Act 4: `verify-runtime` fails.** The image is not signed with the key
+  in `.github/cosign/truesource.pub`. Do not merge.
+- **Act 4: Argo CD shows the old digest.** Click Refresh. The
+  ApplicationSet picks up a pointer commit in about 5 minutes.
 - **Act 5: `remediate.php_cve` missing.** Expected until a Salt state lands
   under `salt/states/`; run discovery commands only, or show Salt UI on
   `music-users` release workflow from `salt/README.md`.
