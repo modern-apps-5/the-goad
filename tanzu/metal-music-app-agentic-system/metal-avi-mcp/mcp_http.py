@@ -3,11 +3,11 @@
 Read and write tokens must both be set, and they must differ.
 This server does not log Authorization headers.
 
-Behind the AgentMinder AI Gateway the caller presents an AgentMinder
-access token instead of a static token. `idsp_bearer` (copied from the
-company Kubernetes door at push time) checks the signature, issuer, and
-audience. Such a caller only ever gets read access, and only the tools
-its grant names.
+Behind the AgentMinder AI Gateway the gateway presents an AgentMinder
+access token of its own, issued for this server. `idsp_bearer` (the same
+file as in metal-k8s-mcp) checks the signature, issuer and audience. Such a
+caller only ever gets read access, and only the tools its scope names. A
+token that names none gets 403.
 """
 
 from __future__ import annotations
@@ -73,39 +73,42 @@ class McpServer:
             return ""
         return header.split(" ", 1)[1].strip()
 
-    def role_for(self, header: str | None) -> str | None:
+    def access_for(self, header: str | None) -> tuple[str, set[str] | None] | None:
+        """(role, granted tools) for a bearer, or None when it is not valid.
+
+        A static token has a role and no list of tools (None). An
+        AgentMinder token has the read tools its scope names, which can be
+        none.
+        """
         token = self._bearer(header)
         if not token:
             return None
         if token == self.write_token:
-            return "write"
+            return "write", None
         if token == self.read_token:
-            return "read"
+            return "read", None
         ib = _idsp()
         if ib is None or not self.resource_url:
             return None
-        capability = ib.classify_idsp(
-            token,
-            default_resource=self.resource_url,
-            read_scopes=[t.name for t in self.tools.values() if t.read_only],
-        )
-        return "read" if capability else None
+        claims = ib.claims_for(token, default_resource=self.resource_url)
+        if claims is None:
+            return None
+        return "read", ib.granted_tools(claims, self._read_tools())
 
-    def granted_tools(self, header: str | None) -> set[str] | None:
-        """Tool names an AgentMinder token names, or None when the grant is an intent or the token is static."""
-        token = self._bearer(header)
-        if not token or token in (self.read_token, self.write_token):
-            return None
+    def _read_tools(self) -> list[str]:
+        return [t.name for t in self.tools.values() if t.read_only]
+
+    def challenge(self, *, insufficient_scope: bool = False) -> dict[str, str]:
+        """WWW-Authenticate for a 401 or 403 (RFC 9728, RFC 6750)."""
         ib = _idsp()
-        claims = ib.verify_idsp_jwt(token) if ib else None
-        if not claims:
-            return None
-        scopes = set((claims.get("scope") or "").split())
-        named = {t for t in self.tools if t in scopes}
-        if not named and ib.intent_grant(claims):
-            # The gateway in front maps the intent to tools and strips the rest.
-            return None
-        return named
+        if ib is None or not self.resource_url:
+            return {"WWW-Authenticate": "Bearer"}
+        return {
+            "WWW-Authenticate": ib.www_authenticate(
+                default_resource=self.resource_url,
+                missing_scopes=self._read_tools() if insufficient_scope else (),
+            )
+        }
 
     def handle(self, body: dict, role: str, granted: set[str] | None = None) -> dict:
         req_id = body.get("id")
@@ -166,12 +169,14 @@ def serve(server: McpServer, host: str, port: int) -> None:
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
-        def _json(self, code: int, payload: dict | list) -> None:
+        def _json(self, code: int, payload: dict | list, headers: dict[str, str] | None = None) -> None:
             raw = json.dumps(payload).encode()
             try:
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(raw)))
+                for key, value in (headers or {}).items():
+                    self.send_header(key, value)
                 self.end_headers()
                 self.wfile.write(raw)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -201,11 +206,14 @@ def serve(server: McpServer, host: str, port: int) -> None:
                 self._json(404, {"ok": False})
                 return
             auth = self.headers.get("Authorization")
-            role = mcp.role_for(auth)
-            if role is None:
-                self._json(401, {"error": "unauthorized"})
+            access = mcp.access_for(auth)
+            if access is None:
+                self._json(401, {"error": "unauthorized"}, mcp.challenge())
                 return
-            granted = mcp.granted_tools(auth)
+            role, granted = access
+            if granted is not None and not granted:
+                self._json(403, {"error": "insufficient_scope"}, mcp.challenge(insufficient_scope=True))
+                return
             length = int(self.headers.get("Content-Length") or "0")
             raw = self.rfile.read(length) if length else b"{}"
             try:

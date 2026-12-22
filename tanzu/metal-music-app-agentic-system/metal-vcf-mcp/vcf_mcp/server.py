@@ -403,6 +403,7 @@ async def vcf_vm_disk_latency(vms: list[str]) -> Any:
 # hosted copy (a PaaS app, a container) that agents reach over the network.
 # ---------------------------------------------------------------------------
 
+import json  # noqa: E402
 import os  # noqa: E402
 import secrets  # noqa: E402
 from contextvars import ContextVar  # noqa: E402
@@ -448,29 +449,61 @@ def _default_resource_url() -> str:
     return oauth_bearer.resource_url(default="http://127.0.0.1:8080/mcp")
 
 
-def _classify_token(presented: str | None) -> str | None:
-    """Map a bearer token -> 'admin' | 'read' | None.
+def _access_for(presented: str | None) -> tuple[str, frozenset[str] | None] | None:
+    """Map a bearer token -> (capability, granted tools), or None if invalid.
 
-    Static tokens first (constant-time compare). Then a JWT from the OAuth
-    issuer, if one is configured: tool-name scopes, the blanket ``tools``
-    scope, or a gateway-issued intent scope (see ``oauth_bearer``).
+    Static tokens first (constant-time compare): they have a capability and
+    no list of tools (None). Then a JWT from the OAuth issuer, if one is
+    configured: it may use the tools its scope names, which can be none.
     """
     if not presented:
         return None
     admin = os.environ.get("VCF_ADMIN_TOKEN", "")
     read = os.environ.get("VCF_READ_TOKEN", "")
     if admin and secrets.compare_digest(presented, admin):
-        return "admin"
+        return "admin", None
     if read and secrets.compare_digest(presented, read):
-        return "read"
+        return "read", None
     if not oauth_bearer.enabled():
         return None
-    return oauth_bearer.classify(
-        presented,
-        default_resource=_default_resource_url(),
-        read_scopes=["tools", *READ_TOOLS],
-        write_scopes=list(WRITE_TOOLS),
-    )
+    claims = oauth_bearer.claims_for(presented, default_resource=_default_resource_url())
+    if claims is None:
+        return None
+    granted = frozenset(oauth_bearer.granted_tools(claims, READ_TOOLS + WRITE_TOOLS))
+    return ("admin" if granted & set(WRITE_TOOLS) else "read"), granted
+
+
+def _called_tools(body: bytes) -> set[str]:
+    """Names of the tools a JSON-RPC body calls. A body that is not JSON calls none."""
+    try:
+        doc = json.loads(body or b"null")
+    except ValueError:
+        return set()
+    names = set()
+    for item in doc if isinstance(doc, list) else [doc]:
+        if isinstance(item, dict) and item.get("method") == "tools/call":
+            params = item.get("params")
+            names.add(str(params.get("name")) if isinstance(params, dict) else "")
+    return names
+
+
+async def _read_body(receive):
+    """The whole request body, and a receive() that replays it."""
+    messages = []
+    body = b""
+    while True:
+        message = await receive()
+        messages.append(message)
+        if message["type"] != "http.request":
+            break
+        body += message.get("body", b"")
+        if not message.get("more_body"):
+            break
+
+    async def replay():
+        return messages.pop(0) if messages else await receive()
+
+    return body, replay
 
 
 def _http_token_problems() -> list[str]:
@@ -547,7 +580,7 @@ def build_http_app():
                 await JSONResponse(
                     oauth_bearer.protected_resource(
                         default_resource=resource,
-                        scopes=["tools", *READ_TOOLS, *WRITE_TOOLS],
+                        scopes=[*READ_TOOLS, *WRITE_TOOLS],
                         name="vcf-mcp",
                     )
                 )(scope, receive, send)
@@ -560,12 +593,10 @@ def build_http_app():
                     presented = raw[7:].strip() if raw.lower().startswith("bearer ") else raw.strip()
                     break
 
-            capability = _classify_token(presented)
-            if capability is None:
+            access = _access_for(presented)
+            if access is None:
                 headers = {
-                    "WWW-Authenticate": oauth_bearer.www_authenticate(
-                        metadata_url=metadata_url, resource=resource
-                    )
+                    "WWW-Authenticate": oauth_bearer.www_authenticate(metadata_url=metadata_url)
                 }
                 await JSONResponse(
                     {
@@ -580,6 +611,27 @@ def build_http_app():
                     headers=headers,
                 )(scope, receive, send)
                 return
+
+            capability, granted = access
+            if granted is not None:
+                # The tools' own check is by capability, which is wider than
+                # the token's list, so the list is checked here, per call.
+                missing = set() if granted else set(READ_TOOLS)
+                if granted and scope.get("method") == "POST":
+                    body, receive = await _read_body(receive)
+                    missing = _called_tools(body) - granted
+                if missing:
+                    await JSONResponse(
+                        {"error": "insufficient_scope"},
+                        status_code=403,
+                        headers={
+                            "WWW-Authenticate": oauth_bearer.www_authenticate(
+                                metadata_url=metadata_url,
+                                missing_scopes=sorted(missing & {*READ_TOOLS, *WRITE_TOOLS}) or READ_TOOLS,
+                            )
+                        },
+                    )(scope, receive, send)
+                    return
 
             token = CAPABILITY.set(capability)
             try:

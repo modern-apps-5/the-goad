@@ -3,6 +3,8 @@
 Bearer roles:
   write token → all tools
   read token  → tools flagged read_only
+  AgentMinder token for this server → the tools its scope names
+  AgentMinder token that names no tool → 403
   missing/wrong → 401
 
 Never log Authorization headers or token values.
@@ -65,80 +67,60 @@ class McpServer:
 
     def protected_resource(self) -> dict[str, Any]:
         """RFC 9728 metadata so AgentMinder can onboard this MCP."""
-        url = self.resource_url or f"https://{self.name}.${TANZU_APPS_DOMAIN}/mcp"
         issuer = (_env_token("IDSP_ISSUER") or "https://${AGENTMINDER_HOST}/default").rstrip("/")
         scopes = [t.name for t in self.tools.values()]
         return {
-            "resource": url,
+            "resource": self.resource_url,
             "authorization_servers": [issuer],
             "bearer_methods_supported": ["header"],
             "scopes_supported": scopes,
             "resource_name": self.name,
         }
 
-    def read_scope_names(self) -> list[str]:
-        return [t.name for t in self.tools.values() if t.read_only]
+    def access_for(self, auth_header: str | None) -> tuple[str, set[str] | None] | None:
+        """(role, granted tools) for a bearer, or None when it is not valid.
 
-    def write_scope_names(self) -> list[str]:
-        return [t.name for t in self.tools.values() if not t.read_only]
-
-    def role_for(self, auth_header: str | None) -> str | None:
-        """Static lab tokens for ops; IDSP JWT for Grant on the wire.
-
-        Sidecar Mode presents an agent access token whose scopes are the
-        Grant's tool names, with ``aud`` the AI Gateway route. Anything the
-        Grant does not name maps to no role at all.
+        A static token has a role and no list of tools (None). An
+        AgentMinder token has the tools its scope names, which can be none.
         """
         if not auth_header or not auth_header.lower().startswith("bearer "):
             return None
         token = auth_header.split(" ", 1)[1].strip()
-        if token and token == self.write_token:
-            return "write"
-        if token and token == self.read_token:
-            return "read"
         if not token:
             return None
+        if token == self.write_token:
+            return "write", None
+        if token == self.read_token:
+            return "read", None
         try:
             import idsp_bearer as ib
         except ImportError:
             return None
-        default_resource = self.resource_url or f"https://{self.name}.${TANZU_APPS_DOMAIN}/mcp"
-        capability = ib.classify_idsp(
-            token,
-            default_resource=default_resource,
-            read_scopes=self.read_scope_names(),
-            write_scopes=self.write_scope_names(),
-        )
-        # classify_idsp speaks 'admin'; this server speaks 'write'.
-        return "write" if capability == "admin" else capability
-
-    def granted_tools(self, auth_header: str | None) -> set[str] | None:
-        """Tool names named by an IDSP token, or None for a static token.
-
-        The Grant is per tool, so a coarse read/write role is not enough:
-        `memory-mcp-desk` and `memory-mcp-read` are both "some of memory-mcp".
-        Static ops tokens keep the old role behaviour.
-        """
-        if not auth_header or not auth_header.lower().startswith("bearer "):
+        # Without its own URL the server cannot tell which tokens are for it.
+        if not self.resource_url:
             return None
-        token = auth_header.split(" ", 1)[1].strip()
-        if not token or token in (self.read_token, self.write_token):
+        claims = ib.claims_for(token, default_resource=self.resource_url)
+        if claims is None:
             return None
+        granted = ib.granted_tools(claims, self.tools)
+        writes = any(not self.tools[name].read_only for name in granted)
+        return ("write" if writes else "read"), granted
+
+    def challenge(self, *, insufficient_scope: bool = False) -> dict[str, str]:
+        """WWW-Authenticate for a 401 or 403 (RFC 9728, RFC 6750)."""
         try:
             import idsp_bearer as ib
         except ImportError:
-            return None
-        claims = ib.verify_idsp_jwt(token)
-        if not claims:
-            return None
-        scopes = set((claims.get("scope") or "").split())
-        named = {t for t in self.tools if t in scopes}
-        if not named and getattr(ib, "intent_grant", None) and ib.intent_grant(claims):
-            # Job on the token, no tool names. The AI Gateway maps the
-            # job to tools and strips the rest; this door serves the
-            # catalog and lets the role decide read vs write.
-            return None
-        return named or set()
+            return {"WWW-Authenticate": "Bearer"}
+        if not self.resource_url:
+            return {"WWW-Authenticate": "Bearer"}
+        reads = [t.name for t in self.tools.values() if t.read_only]
+        return {
+            "WWW-Authenticate": ib.www_authenticate(
+                default_resource=self.resource_url,
+                missing_scopes=reads if insufficient_scope else (),
+            )
+        }
 
     def tools_for(self, role: str, granted: set[str] | None = None) -> list[Tool]:
         if granted is not None:
@@ -242,12 +224,15 @@ def make_handler(server: McpServer):
             payload: dict | None = None,
             raw: bytes | None = None,
             content_type: str = "application/json",
+            headers: dict[str, str] | None = None,
         ) -> None:
             body = raw if raw is not None else json.dumps(payload or {}).encode()
             try:
                 self.send_response(code)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
+                for key, value in (headers or {}).items():
+                    self.send_header(key, value)
                 self.end_headers()
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -444,11 +429,18 @@ def make_handler(server: McpServer):
                 self._send(404, {"error": "not found"})
                 return
             auth = self.headers.get("Authorization")
-            role = server.role_for(auth)
-            if role is None:
-                self._send(401, {"error": "unauthorized"})
+            access = server.access_for(auth)
+            if access is None:
+                self._send(401, {"error": "unauthorized"}, headers=server.challenge())
                 return
-            granted = server.granted_tools(auth)
+            role, granted = access
+            if granted is not None and not granted:
+                self._send(
+                    403,
+                    {"error": "insufficient_scope"},
+                    headers=server.challenge(insufficient_scope=True),
+                )
+                return
             if isinstance(body, list):
                 out = [
                     server.handle_rpc(item, role, granted)
