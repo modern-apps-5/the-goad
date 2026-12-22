@@ -1,0 +1,7 @@
+# The runtime pointer as a ConfigMap, for the clusters that run apps on a
+# runtime line. gitops/music-store-platform includes this directory.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - python.yaml
