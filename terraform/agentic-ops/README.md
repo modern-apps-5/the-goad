@@ -15,6 +15,7 @@ AgentMinder running. One root could not plan a fresh build.
 |---|---|
 | `providers.tf` | Takes the admin client from two variables, gets a token from AgentMinder, and configures the `restapi` providers with it. |
 | `agentminder.tf` | The MCP resource servers, the clients, one role policy for each diagnostic client, and each client's entry in `AuthClientPolicy`. |
+| `backend-auth.tf` | The gateway's own login to each MCP server: an app, its policy, its secret, a token provider and a credential. |
 | `cloudfoundry.tf` | One `am-*` user-provided service for each diagnostic agent, in org `Goad`, space `metal-music-app-agentic-system`. |
 | `tools.tf` | The `sc-*` user-provided services: the orchestrator's tool and one for each diagnostic agent's sidecar. |
 | `outputs.tf` | `agent_clients` and `mcp_servers`, for people. |
@@ -25,6 +26,10 @@ AgentMinder running. One root could not plan a fresh build.
   `goad-vcf-mcp`. Each points at
   `https://metal-<name>-mcp.apps.goad.gpu.set.lab/mcp`. Its primary
   audience is its route on the AgentMinder gateway.
+- For each MCP server, the gateway's own login to it, named
+  `goad-<name>-mcp-backend` (decision 61). The gateway sends the server a
+  token of its own, not the agent's. The agent's token is for the gateway
+  only.
 - Four clients: `py-goad-lb`, `py-goad-k8s`, `py-goad-vcf`, and
   `py-goad-incident-response`. The incident response agent has no MCP
   server.

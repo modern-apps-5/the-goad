@@ -3,6 +3,20 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-22 (The gateway has its own login to the MCP servers)
+
+### Added
+
+- `terraform/agentic-ops/backend-auth.tf`: for each MCP server, an app, a
+  policy, a secret, a token provider and a credential, all named
+  `goad-<name>-mcp-backend` (decision 61).
+
+### Changed
+
+- The AI Resource Servers use AgentMinder's Credential mode
+  (`mcpAuthConfig`). The gateway calls each MCP server with a token issued
+  for that server, instead of forwarding the agent's token.
+
 ## 2026-12-21 (Music store on the platform's Python)
 
 ### Changed
