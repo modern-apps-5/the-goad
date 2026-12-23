@@ -108,8 +108,11 @@ jobs:
               | if length == 0 then "No changes." else .[] end'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      # One change at a time. AgentMinder can fail when it gets several writes
+      # at once: two policies made in the same millisecond share a temp file
+      # name, and simultaneous writes can deadlock its database.
       - name: Apply
         if: env.APPLY == 'true'
         run: |
-          terraform apply -no-color -lock-timeout=5m tfplan > /dev/null 2> tf.err \
+          terraform apply -parallelism=1 -no-color -lock-timeout=5m tfplan > /dev/null 2> tf.err \
             || { errors-only < tf.err; exit 1; }

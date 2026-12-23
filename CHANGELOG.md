@@ -3,6 +3,13 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-22 (The agentic-ops apply makes one change at a time)
+
+### Changed
+
+- The `agentic-ops` workflow applies with `-parallelism=1`. AgentMinder can
+  fail when it gets several writes at once.
+
 ## 2026-12-22 (MCP servers accept only their own tokens)
 
 ### Changed
