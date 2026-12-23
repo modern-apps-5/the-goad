@@ -3,6 +3,27 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-22 (MCP servers accept only their own tokens)
+
+### Changed
+
+- `metal-k8s-mcp`, `metal-avi-mcp` and `metal-vcf-mcp` accept an
+  AgentMinder token only if its audience is the server's own URL, and only
+  for the tools its scope names (decision 61). An intent scope and the
+  blanket `tools` scope grant nothing at a server. A valid token that names
+  no tool gets 403 `insufficient_scope`, and a 401 names the server's
+  protected resource metadata.
+
+### Added
+
+- `tanzu/metal-music-app-agentic-system/tests/test_mcp_access.py`: who may
+  call the three servers, and which tools.
+
+### Removed
+
+- `IDSP_GATEWAY_RESOURCE` and `VCF_MCP_OAUTH_AUDIENCES`, which made the
+  servers accept tokens issued for the gateway.
+
 ## 2026-12-22 (The gateway has its own login to the MCP servers)
 
 ### Added

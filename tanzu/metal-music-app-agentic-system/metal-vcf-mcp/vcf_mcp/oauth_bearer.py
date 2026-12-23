@@ -6,26 +6,17 @@ server*. Two kinds of bearer are accepted:
 1. The static ``VCF_READ_TOKEN`` / ``VCF_ADMIN_TOKEN`` (see ``server.py``).
 2. A JWT access token issued by the authorization server named in
    ``VCF_MCP_OAUTH_ISSUER``. The token must be signed by that issuer's
-   JWKS, unexpired, and carry an ``aud`` that names this server (its own
-   ``/mcp`` URL or one of ``VCF_MCP_OAUTH_AUDIENCES``).
+   JWKS, unexpired, and carry an ``aud`` that names this server's own
+   ``/mcp`` URL.
 
-What the token's ``scope`` may say, any one of which is enough:
+Such a token may use the tools its ``scope`` names (``vcf_list_vms``,
+``vcf_call`` ...), and no others. Naming a write tool gives the ``admin``
+capability, naming only read tools gives ``read``. A token that names no
+tool gets 403.
 
-* a **tool name** (``vcf_call``, ``vcf_targets`` ...) — the token was
-  issued for those tools; write tools give the ``admin`` capability,
-  read tools give ``read``;
-* the blanket ``tools`` scope — read capability;
-* an **intent / permission** scope from an agent gateway
-  (``urn:iam:agent:intent:<job>`` by default,
-  ``VCF_MCP_OAUTH_INTENT_PREFIX`` to change it) — the gateway in front of
-  this server has already mapped the tool the agent called to that job
-  and asked its policy engine; this server does not redo that decision
-  by tool name. Capability is ``admin``; the gateway strips the tools
-  the job does not cover.
-
-That last rule is what makes this server work behind an agent gateway
-the same way any third-party MCP server does: verify the token, do not
-re-authorize per tool.
+An agent gateway in front of this server presents a token of its own,
+issued for this server, not the agent's. An agent's token carries intents,
+which only the gateway can turn into tools, so it is worth nothing here.
 
 This module also serves RFC 9728 Protected Resource Metadata at
 ``/.well-known/oauth-protected-resource`` so clients can discover the
@@ -48,36 +39,6 @@ from typing import Any, Iterable
 OPR_PATHS = (
     "/.well-known/oauth-protected-resource",
     "/.well-known/oauth-protected-resource/mcp",
-)
-DEFAULT_INTENT_PREFIX = "urn:iam:agent:intent:"
-
-VCF_READ_SCOPES = (
-    "vcf_targets",
-    "vcf_search_api",
-    "vcf_describe_api",
-    "vcf_validate",
-    "vcf_inventory",
-    "vcf_audit",
-    "vcf_list_vms",
-    "vcf_get_vm",
-    "vcf_vm_power_state",
-    "vcf_list_networks",
-    "vcf_list_segments",
-    "vcf_list_gateways",
-    "vcf_list_datastores",
-    "vcf_get_datastore",
-    "vcf_datastore_policy",
-    "vcf_list_alerts",
-    "vcf_ops_snapshot",
-    "vcf_vm_disk_latency",
-)
-VCF_WRITE_SCOPES = (
-    "vcf_call",
-    "vcf_task",
-    "vcf_start_vm",
-    "vcf_stop_vm",
-    "vcf_reset_vm",
-    "vcf_suspend_vm",
 )
 
 _jwks_lock = threading.Lock()
@@ -111,47 +72,16 @@ def resource_url(*, default: str = "") -> str:
     return raw.rstrip("/")
 
 
-def audiences(*, default_resource: str = "") -> list[str]:
-    """Every ``aud`` value this server answers to.
-
-    Behind an agent gateway the token is usually minted for the gateway's
-    route, not for this server's own URL. List that route in
-    ``VCF_MCP_OAUTH_AUDIENCES`` (comma separated).
-    """
-    out = [resource_url(default=default_resource)]
-    extra = (os.environ.get("VCF_MCP_OAUTH_AUDIENCES") or "").strip()
-    if extra:
-        out.extend(p.strip() for p in extra.split(",") if p.strip())
-    seen: set[str] = set()
-    uniq: list[str] = []
-    for item in out:
-        item = item.rstrip("/")
-        if item and item not in seen:
-            seen.add(item)
-            uniq.append(item)
-    return uniq
-
-
-def intent_prefix() -> str:
-    return (os.environ.get("VCF_MCP_OAUTH_INTENT_PREFIX") or DEFAULT_INTENT_PREFIX).strip()
-
-
-def required_scopes() -> list[str]:
-    raw = (os.environ.get("VCF_MCP_OAUTH_REQUIRED_SCOPES") or "tools").strip()
-    return [s for s in raw.split() if s]
-
-
 # --------------------------------------------------------------------------
 # metadata
 # --------------------------------------------------------------------------
 
 
 def protected_resource(*, default_resource: str, scopes: Iterable[str], name: str) -> dict[str, Any]:
-    sc = list(scopes) if scopes else required_scopes()
     doc: dict[str, Any] = {
         "resource": resource_url(default=default_resource),
         "bearer_methods_supported": ["header"],
-        "scopes_supported": sc,
+        "scopes_supported": list(scopes),
         "resource_name": name,
     }
     if enabled():
@@ -159,8 +89,13 @@ def protected_resource(*, default_resource: str, scopes: Iterable[str], name: st
     return doc
 
 
-def www_authenticate(*, metadata_url: str, resource: str) -> str:
-    return f'Bearer realm="mcp", resource_metadata="{metadata_url}", resource="{resource}"'
+def www_authenticate(*, metadata_url: str, missing_scopes: Iterable[str] = ()) -> str:
+    """The challenge for a 401, or for a 403 when ``missing_scopes`` is given."""
+    value = f'Bearer resource_metadata="{metadata_url}"'
+    scopes = " ".join(missing_scopes)
+    if scopes:
+        value += f', error="insufficient_scope", scope="{scopes}"'
+    return value
 
 
 def is_opr_path(path: str) -> bool:
@@ -204,60 +139,15 @@ def _aud_list(claim: Any) -> list[str]:
     return []
 
 
-def audience_ok(claims: dict[str, Any], allowed: Iterable[str]) -> bool:
-    allowed_set = {a.rstrip("/") for a in allowed if a}
-    for aud in _aud_list(claims.get("aud")):
-        if aud.rstrip("/") in allowed_set:
-            return True
-    return False
+def audience_ok(claims: dict[str, Any], resource: str) -> bool:
+    return bool(resource) and resource.rstrip("/") in {
+        a.rstrip("/") for a in _aud_list(claims.get("aud"))
+    }
 
 
-def expand_read_scopes(needed: Iterable[str]) -> list[str]:
-    """``tools`` means every read tool; named scopes are left alone."""
-    reads = [s for s in needed if s]
-    if "tools" not in reads:
-        return reads
-    return list(dict.fromkeys(reads + list(VCF_READ_SCOPES)))
-
-
-def grant_ok(claims: dict[str, Any], needed: Iterable[str]) -> bool:
-    need = {s for s in needed if s}
-    if not need:
-        return False
-    return bool(scopes_of(claims) & need)
-
-
-def mutating_grant(claims: dict[str, Any], write_scopes: Iterable[str]) -> bool:
-    return bool(scopes_of(claims) & {s for s in write_scopes if s})
-
-
-def intent_scopes(claims: dict[str, Any] | None) -> list[str]:
-    """Gateway-issued job scopes on the token."""
-    prefix = intent_prefix()
-    return sorted(s for s in scopes_of(claims) if s.startswith(prefix))
-
-
-def intent_grant(claims: dict[str, Any] | None) -> bool:
-    """True when an agent gateway granted this agent a job on this server."""
-    return bool(intent_scopes(claims))
-
-
-def capability_for(
-    claims: dict[str, Any],
-    *,
-    read_scopes: Iterable[str],
-    write_scopes: Iterable[str] = (),
-) -> str | None:
-    """Pure decision: 'admin' | 'read' | None from verified claims."""
-    writes = list(write_scopes)
-    reads = expand_read_scopes(read_scopes)
-    if writes and mutating_grant(claims, writes):
-        return "admin"
-    if grant_ok(claims, reads or writes):
-        return "read"
-    if intent_grant(claims):
-        return "admin"
-    return None
+def granted_tools(claims: dict[str, Any] | None, tools: Iterable[str]) -> set[str]:
+    """The tools that the token's scope names."""
+    return scopes_of(claims) & set(tools)
 
 
 # --------------------------------------------------------------------------
@@ -340,7 +230,7 @@ def _load_jwks() -> dict[str, Any]:
 def verify_jwt(token: str) -> dict[str, Any] | None:
     """Return claims for a live token from the configured issuer, else None.
 
-    Does not decide capability; see ``capability_for`` / ``classify``.
+    Does not check the audience or the scope; see ``claims_for``.
     """
     if not enabled():
         return None
@@ -393,19 +283,11 @@ def verify_jwt(token: str) -> dict[str, Any] | None:
     return claims
 
 
-def classify(
-    presented: str | None,
-    *,
-    default_resource: str,
-    read_scopes: Iterable[str],
-    write_scopes: Iterable[str] = (),
-) -> str | None:
-    """Map a presented JWT to 'admin' | 'read' | None."""
-    if not presented or not looks_like_jwt(presented):
+def claims_for(presented: str | None, *, default_resource: str) -> dict[str, Any] | None:
+    """Claims of a live token issued for this server, else None."""
+    if not presented:
         return None
     claims = verify_jwt(presented)
-    if not claims:
+    if not claims or not audience_ok(claims, resource_url(default=default_resource)):
         return None
-    if not audience_ok(claims, audiences(default_resource=default_resource)):
-        return None
-    return capability_for(claims, read_scopes=read_scopes, write_scopes=write_scopes)
+    return claims
