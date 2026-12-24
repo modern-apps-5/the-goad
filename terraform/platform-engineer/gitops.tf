@@ -153,15 +153,19 @@ locals {
         spec       = { dataFrom = [{ extract = { key = "${local.music_store_namespace}/${local.music_store_kv[kv]}" } }] }
       })
     }]
-    # The GOAD CA, so kagent's egress gateway trusts pais.goad.gpu.set.lab
-    # (decision 56). From the one copy of the certificate in git.
+    # The CAs kagent's egress gateway trusts (decision 56): the GOAD CA, for
+    # pais.goad.gpu.set.lab, and the lab's shared AgentMinder's, for the
+    # token exchange. Each from its one copy in git.
     "agents" = [{
       target = { kind = "AddonConfig", name = "agents-kagent" }
       patch = yamlencode({
         apiVersion = "addons.kubernetes.vmware.com/v1alpha1"
         kind       = "AddonConfig"
         metadata   = { name = "agents-kagent" }
-        spec       = { values = { egressCABundle = file("${path.module}/../../gitops/private-ai/goad-ca.crt") } }
+        spec = { values = { egressCABundle = join("\n", [
+          trimspace(file("${path.module}/../../gitops/private-ai/goad-ca.crt")),
+          trimspace(file("${path.module}/../../gitops/agents/agentminder-lab-ca.crt")),
+        ]) } }
       })
     }]
   }
