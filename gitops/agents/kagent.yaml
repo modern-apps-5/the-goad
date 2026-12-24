@@ -17,7 +17,7 @@ spec:
     name: kagent
   releaseFilter:
     ref:
-      name: kagent.0.2.0-test.1
+      name: kagent.0.2.0
   crossNamespaceSelection: Blocked
   stopMatchingBehavior: Delete
   clusters:
@@ -54,7 +54,7 @@ metadata:
     clusteraddon.addons.kubernetes.vmware.com/owned-for-deletion: "true"
 spec:
   addonConfigDefinitionRef:
-    name: kagent.0.2.0-test.1
+    name: kagent.0.2.0
   values:
     storageClass: mgmt-cl01-optimal-datastore-default-policy-autoraid
     modelProvider:

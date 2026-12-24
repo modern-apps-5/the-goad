@@ -3,6 +3,14 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-24 (kagent addon 0.2.0)
+
+### Changed
+
+- The kagent addon goes from the test build 0.2.0-test.1 to the release
+  0.2.0. The same kagent 1.1.1 and Substrate v1.1.0.
+- The Supervisor offers only 0.2.0 (`kagent_addon_versions`).
+
 ## 2026-12-24 (kagent 1.1.1)
 
 ### Changed
