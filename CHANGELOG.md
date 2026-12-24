@@ -3,6 +3,16 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-24 (kagent addon 0.2.1-test.1)
+
+### Changed
+
+- The kagent addon goes from 0.2.0 to the test build 0.2.1-test.1, which
+  trusts private CAs through Substrate's own chart settings and accepts
+  `namespacePolicies` in `helmValues`.
+- For the test, agents in `am-agent-a` and `am-agent-b` may use the Secrets
+  in `kagent`.
+
 ## 2026-12-24 (kagent addon 0.2.0)
 
 ### Changed
