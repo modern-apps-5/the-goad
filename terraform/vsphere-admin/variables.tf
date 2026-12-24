@@ -96,5 +96,5 @@ variable "runner_resources" {
 variable "kagent_addon_versions" {
   type        = list(string)
   description = "Chart versions of warroyo/vks-kagent-addon the Supervisor offers as AddonReleases kagent.<version>. Keep a version while a cluster's AddonInstall pins it."
-  default     = ["0.2.1-test.1"]
+  default     = ["0.2.1"]
 }

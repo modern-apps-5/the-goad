@@ -3,6 +3,19 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-24 (kagent addon 0.2.1)
+
+### Changed
+
+- The kagent addon goes from the test build 0.2.1-test.1 to the release
+  0.2.1. The same kagent 1.1.1 and Substrate v1.1.0.
+- The Supervisor offers only 0.2.1 (`kagent_addon_versions`).
+
+### Removed
+
+- The test access of `am-agent-a` and `am-agent-b` to the Secrets in
+  `kagent`.
+
 ## 2026-12-24 (kagent addon 0.2.1-test.1)
 
 ### Changed
