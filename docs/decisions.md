@@ -1741,7 +1741,7 @@ kagent and its Agent Substrate runtime (gVisor sandboxes for code an
 agent writes, and an egress gateway that injects credentials so the
 sandbox never holds them) come from the helm addon
 [warroyo/vks-kagent-addon](https://github.com/warroyo/vks-kagent-addon),
-release `0.1.6`. Three parts:
+release `0.2.0-test.1` (kagent 1.1.1). Three parts:
 
 - `terraform/vsphere-admin/addons.tf` registers the addon's AddonRepository and
   AddonRepositoryInstall `kagent-oci-repo` in `vmware-system-vks-public`.
@@ -1751,11 +1751,13 @@ release `0.1.6`. Three parts:
   and `gitops/agents/` holds the VKS cluster `agents` (Kubernetes
   `v1.37.1+vmware.4`, class `builtin-generic-v3.8.0`, two
   best-effort-large workers), the AddonInstall `kagent` pinned to
-  `kagent.0.1.6`, the AddonConfig `agents-kagent`, cert-manager, and the
+  `kagent.0.2.0-test.1`, the AddonConfig `agents-kagent`, cert-manager, and the
   External Secrets Operator (ESO) addon.
   Terraform patches the GOAD CA into the AddonConfig's `egressCABundle`
   from `gitops/private-ai/goad-ca.crt`, so agents can call
-  `pais.goad.gpu.set.lab`.
+  `pais.goad.gpu.set.lab`, and the shared lab AgentMinder's CA from
+  `gitops/agents/agentminder-lab-ca.crt`, so the egress gateway can exchange
+  an agent's Actor JWT there.
 - `gitops/agents-platform/`, the Application `agents-platform`, holds the
   Gateway `kagent` (class `avi-lb`, namespace `default`) and its
   self-signed certificate from cert-manager, the ClusterSecretStore `secret-store`

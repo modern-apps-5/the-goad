@@ -3,6 +3,21 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-24 (kagent 1.1.1)
+
+### Changed
+
+- The kagent addon goes from 0.1.6 to the test build 0.2.0-test.1: kagent
+  1.0.1 to 1.1.1, and its Substrate fork v1.0.0 to v1.1.0. kagent 1.1.1 can
+  exchange an agent's Actor JWT for a token at an RFC 8693 endpoint, such as
+  AgentMinder's. The addon manager never downgrades a cluster.
+- The Supervisor offers both versions (`kagent_addon_versions`).
+
+### Added
+
+- kagent's egress gateway trusts the CA of the lab's shared AgentMinder
+  (`gitops/agents/agentminder-lab-ca.crt`), besides the GOAD CA.
+
 ## 2026-12-22 (The agentic-ops apply makes one change at a time)
 
 ### Changed

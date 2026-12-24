@@ -17,7 +17,7 @@ spec:
     name: kagent
   releaseFilter:
     ref:
-      name: kagent.0.1.6
+      name: kagent.0.2.0-test.1
   crossNamespaceSelection: Blocked
   stopMatchingBehavior: Delete
   clusters:
@@ -29,10 +29,13 @@ spec:
 # derives the wiring between kagent and Substrate itself; only these are
 # ours.
 #
-# egressCABundle: the GOAD CA, so agents can reach pais.goad.gpu.set.lab
-# through Substrate's egress gateway. Terraform patches it in from
-# gitops/private-ai/goad-ca.crt (terraform/platform-engineer/gitops.tf), so
-# the certificate has one copy in git.
+# egressCABundle: the CAs Substrate's egress gateway trusts besides the
+# public ones. The GOAD CA, so agents can reach pais.goad.gpu.set.lab, and
+# the CA of the lab's shared AgentMinder (agentminder-lab-ca.crt), where the
+# gateway exchanges an agent's Actor JWT for an AgentMinder token. Terraform
+# patches both in (terraform/platform-engineer/gitops.tf), so each
+# certificate has one copy in git. The gateway reads them at start: after a
+# change, delete the pods with app=atenet-egress in ate-system.
 #
 # The UI: kagent's own HTTPRoute for kagent.goad.gpu.set.lab, on the
 # Gateway kagent, which gitops/agents-platform makes apart from the addon.
@@ -51,7 +54,7 @@ metadata:
     clusteraddon.addons.kubernetes.vmware.com/owned-for-deletion: "true"
 spec:
   addonConfigDefinitionRef:
-    name: kagent.0.1.6
+    name: kagent.0.2.0-test.1
   values:
     storageClass: mgmt-cl01-optimal-datastore-default-policy-autoraid
     modelProvider:
