@@ -17,7 +17,7 @@ spec:
     name: kagent
   releaseFilter:
     ref:
-      name: kagent.0.2.0
+      name: kagent.0.2.1-test.1
   crossNamespaceSelection: Blocked
   stopMatchingBehavior: Delete
   clusters:
@@ -54,7 +54,7 @@ metadata:
     clusteraddon.addons.kubernetes.vmware.com/owned-for-deletion: "true"
 spec:
   addonConfigDefinitionRef:
-    name: kagent.0.2.0
+    name: kagent.0.2.1-test.1
   values:
     storageClass: mgmt-cl01-optimal-datastore-default-policy-autoraid
     modelProvider:
@@ -62,6 +62,15 @@ spec:
       model: qwen
       apiKeySecretName: qwen
     helmValues:
+      # Temporary, for the AgentMinder token exchange test: its two agents live
+      # in their own namespaces and use the model qwen, whose key is in kagent.
+      substrate:
+        credentialProvider:
+          namespacePolicies:
+            - atespace: am-agent-a
+              allowedNamespaces: [kagent]
+            - atespace: am-agent-b
+              allowedNamespaces: [kagent]
       kagent:
         ui:
           httpRoute:
