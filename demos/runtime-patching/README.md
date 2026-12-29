@@ -42,6 +42,16 @@ the merge. Steps 5 and 7 fill that time.
   `ans-platform-engineer@set.lab`.
 - For the scripts: `gh`, logged in with that GitHub access, the `vcf`
   CLI, `kubectl`, `jq`, `yq` and `perl`.
+- A Broadcom registry token less than 2 days old. The token expires
+  every 2 days, and the demo fails without it. Renew it on demo day, or
+  the day before, in all three places:
+  - the repo secrets `BROADCOM_REGISTRY_USERNAME` and
+    `BROADCOM_REGISTRY_TOKEN`. Renovate uses them to find the patch
+    and `verify-runtime` uses them to check the signature.
+  - the same secrets in the `lab` environment.
+  - Harbor's proxy cache login. Run the cloud-admin Terraform apply
+    after you update the `lab` secrets. Without it, pods cannot pull a
+    build Harbor has not cached.
 
 ### Make your contexts
 
@@ -259,11 +269,14 @@ Then check `status.sh` shows `workflow active`.
 - **`setup.sh` fails at the merge**: your GitHub role cannot bypass the
   `main` ruleset. A maintainer or admin runs it.
 - **`patch.sh`: Renovate opened no pull request**: `setup.sh` did not
-  run, or there is no newer build. The renovate run's log lists the
-  updates it found.
+  run, there is no newer build, or the Broadcom token has expired. The
+  renovate run's log lists the updates it found. A `401` or
+  `unauthorized` from the Broadcom registry there means the token has
+  expired: renew it in all three places.
 - **`verify-runtime` fails**: the image is not signed with
   `.github/cosign/truesource.pub`. Do not approve. If the log says
-  `MANIFEST_UNKNOWN`, the digest is not Broadcom's.
+  `MANIFEST_UNKNOWN`, the digest is not Broadcom's. If the Broadcom
+  login step fails, the token has expired.
 - **Renovate does not merge after the approval**: its run's log says
   why. An approval from the pull request's author does not count.
 - **Pods stay on the old tag**: click Refresh on `music-store-apps`. The
