@@ -15,7 +15,7 @@ What changed in this repository, newest first. The reasons are in
 - `scripts/broadcom-registry-token.sh` renews the Broadcom registry token,
   which expires every 2 days, in the repo secrets and the `lab`
   environment. With `--apply` it also starts the cloud admin's apply, which
-  gives the token to Harbor.
+  gives the token to Harbor. `docs/build.md` says when and how to use it.
 
 ### Changed
 

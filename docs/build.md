@@ -384,7 +384,7 @@ this is where each value comes from.
 | `cloud_admin_password` | `cloud-admin/org`, `org-config`, `agentminder` | Choose one. Terraform sets it on the org's local user `cloud-admin`. The same value in all three |
 | `ops_password` | `cloud-admin/org`, `cloud-admin/ops` | The VCF Operations administrator's password. It exists already |
 | `harbor_admin_password` | `cloud-admin/org` | The Supervisor Harbor's administrator password, set by the Harbor Supervisor Service |
-| `broadcom_registry_username`, `broadcom_registry_token` | `cloud-admin/org` | A Broadcom registry login for `tanzu-platform-content.packages.broadcom.com` |
+| `broadcom_registry_username`, `broadcom_registry_token` | `cloud-admin/org` | A Broadcom registry login for `tanzu-platform-content.packages.broadcom.com`. The token expires every 2 days: see [Renew the Broadcom registry token](#renew-the-broadcom-registry-token) |
 | `music_store_robot_secret` | `cloud-admin/org`, `platform-engineer` | Choose one: 8 to 128 characters, with an upper case letter, a lower case letter and a digit. The same value in both |
 | `ssp_registry_username`, `ssp_registry_password` | `cloud-admin/agentminder` | A Broadcom registry login for `securityservices.packages.broadcom.com` |
 | Gitea token | every `backend.hcl` | The token of the Gitea user that owns the state: see [terraform-state.md](terraform-state.md) |
@@ -413,6 +413,40 @@ Some values are only GitHub secrets, never in a `terraform.tfvars`:
 
 Generate a random value with `openssl rand -hex 32`. Keep each value in a
 password manager.
+
+### Renew the Broadcom registry token
+
+The Broadcom registry token expires every 2 days. Renew it before you
+need it, from the repository root:
+
+```sh
+scripts/broadcom-registry-token.sh --apply
+```
+
+It asks for the username and the token, and tests them against Broadcom's
+registry. A login that fails changes nothing. The login has three copies
+to renew:
+
+| Copy | Used by | Renewed by |
+|---|---|---|
+| Repository secrets `BROADCOM_REGISTRY_USERNAME`, `BROADCOM_REGISTRY_TOKEN` | `renovate` and `verify-runtime` | The script |
+| The same secrets in the environment `lab` | `cloud-admin` | The script |
+| Harbor's proxy cache login, and AgentMinder's pull secret | Image pulls in the lab | `cloud-admin`, which `--apply` starts |
+
+`--apply` applies everything pending in the cloud admin's roots, not only
+the token. Without it, the script changes only the GitHub secrets.
+
+If you run the cloud admin's Terraform from your machine, put the new
+token in `terraform.tfvars` first: `broadcom_registry_token` in
+`cloud-admin/org` and `ssp_registry_password` in `cloud-admin/agentminder`.
+An old value there puts the expired token back.
+
+While the token is expired, images Harbor has already cached still pull.
+These fail:
+
+- Renovate finds no new runtime, with a `401` in its log.
+- `verify-runtime` fails at its Broadcom login.
+- A pod whose image Harbor has not cached stays in `ErrImagePull`.
 
 ## Joining a lab that is already built
 
