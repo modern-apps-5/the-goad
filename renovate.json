@@ -43,7 +43,7 @@
       "enabled": false
     },
     {
-      "description": "Runtime patches merge on their own, like a stemcell bump, once verify-runtime has checked Broadcom's signature and provenance. The merge is the rollout: Argo CD injects the pointer into every app on the line.",
+      "description": "Runtime patches merge themselves, as the goad-renovate app, once verify-runtime has checked Broadcom's signature and provenance and a code owner has approved. The main ruleset requires that approval. The merge is the rollout: Argo CD injects the pointer into every app on the line.",
       "matchDepTypes": [
         "runtime-line"
       ],

@@ -300,7 +300,8 @@ so the shop runs one Python patch back and Renovate has a patch to bring.
    `verify-runtime`, and its log: `python-3.14: signed by Broadcom, SLSA
    provenance verified`.
 
-   Merge it. Renovate would merge it on its next hourly run by itself.
+   Approve it and merge it. Outside a demo, a code owner approves it and
+   Renovate merges it on its next hourly run.
 
 4. Argo CD, Application `music-store-apps`. Click Refresh.
 

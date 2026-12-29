@@ -1,8 +1,8 @@
 # The platform's patch bot (decision 60). Every hour it looks for new
 # releases of each runtime line in gitops/runtimes on Broadcom's registry
-# and opens a pull request that moves the pointer. Runtime patches
-# automerge once verify-runtime.yml passes (renovate.json). The merge is
-# the whole rollout, because Argo CD injects the pointer into every app on
+# and opens a pull request that moves the pointer. A code owner reviews
+# it. Once approved, and once verify-runtime.yml passes, Renovate merges it
+# on its next run (renovate.json). The merge is the whole rollout, because Argo CD injects the pointer into every app on
 # the line.
 #
 # Renovate acts as the org's GitHub App goad-renovate, installed on this
@@ -10,8 +10,8 @@
 # from the repository variable RENOVATE_CLIENT_ID and the secret
 # RENOVATE_APP_KEY. Pull requests opened with GITHUB_TOKEN would not start
 # verify-runtime.yml, and the automerge would have no check to wait for.
-# The app is a bypass actor on the main ruleset, so it can merge without a
-# review. It merges only its own pull requests, once the check passes.
+# The app is not a bypass actor on the main ruleset: its pull requests
+# need a code owner's approval like anyone's.
 name: renovate
 
 on:

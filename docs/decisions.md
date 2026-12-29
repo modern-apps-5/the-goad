@@ -2078,13 +2078,14 @@ and opens a pull request with the new tag and digest. It takes patches
 only: a new minor is a new line, added by hand. The workflow
 `verify-runtime.yml` checks every line in a pointer pull request with
 cosign: the image must be signed with Broadcom's TrueSource key,
-`.github/cosign/truesource.pub`, and carry SLSA provenance. A runtime
-patch merges itself once that check passes, so a signed patch reaches the
-shop with no human step. Renovate acts as the org's GitHub App
-`goad-renovate`, not a person: its pull requests and merges are the
-bot's, and its token lasts one run. It is a bypass actor on the `main`
-ruleset, so its merges need no review. Pull requests opened with
-`GITHUB_TOKEN` would start no workflows. The Broadcom login for both is a copy in repository
+`.github/cosign/truesource.pub`, and carry SLSA provenance. A code
+owner reviews each runtime patch, as the `main` ruleset requires of every
+change. Once approved and checked, Renovate merges it on its next run, so
+the approval is the only human step. Renovate acts as the org's GitHub
+App `goad-renovate`, not a person: its pull requests and merges are the
+bot's, its token lasts one run, and any code owner can approve its pull
+requests. It is not a bypass actor on the ruleset. Pull requests opened
+with `GITHUB_TOKEN` would start no workflows. The Broadcom login for both is a copy in repository
 secrets, because the `lab` environment only serves `main`.
 
 Why: this is the Cloud Foundry model, where the platform patches the
