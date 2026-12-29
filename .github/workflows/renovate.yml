@@ -5,9 +5,13 @@
 # the whole rollout, because Argo CD injects the pointer into every app on
 # the line.
 #
-# RENOVATE_TOKEN is a fine-grained token for this repository. Pull requests
-# opened with GITHUB_TOKEN would not start verify-runtime.yml, and the
-# automerge would have no check to wait for.
+# Renovate acts as the org's GitHub App goad-renovate, installed on this
+# repository only. Each run mints an installation token that lasts an hour,
+# from the repository variable RENOVATE_CLIENT_ID and the secret
+# RENOVATE_APP_KEY. Pull requests opened with GITHUB_TOKEN would not start
+# verify-runtime.yml, and the automerge would have no check to wait for.
+# The app is a bypass actor on the main ruleset, so it can merge without a
+# review. It merges only its own pull requests, once the check passes.
 name: renovate
 
 on:
@@ -26,13 +30,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RENOVATE_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_KEY }}
       - uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
         with:
-          token: ${{ secrets.RENOVATE_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: "false"
           RENOVATE_REQUIRE_CONFIG: required
+          # Commits go through the API, so GitHub signs them as the app.
+          RENOVATE_PLATFORM_COMMIT: enabled
+          RENOVATE_GIT_AUTHOR: "goad-renovate[bot] <375298024+goad-renovate[bot]@users.noreply.github.com>"
           # Broadcom's registry needs a login for tag lookups. Pods never
           # use it: they pull the same digest through the Harbor proxy
           # cache, which has its own login (terraform/cloud-admin).

@@ -3,6 +3,14 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-29 (Renovate as a GitHub App)
+
+### Changed
+
+- Renovate acts as the org's GitHub App `goad-renovate`, with a token
+  minted per run, instead of a person's access token (decision 60). The
+  secret `RENOVATE_TOKEN` is no longer used.
+
 ## 2026-12-29 (Renovate patches the Python runtime)
 
 ### Added

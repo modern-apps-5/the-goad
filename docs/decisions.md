@@ -2080,9 +2080,11 @@ only: a new minor is a new line, added by hand. The workflow
 cosign: the image must be signed with Broadcom's TrueSource key,
 `.github/cosign/truesource.pub`, and carry SLSA provenance. A runtime
 patch merges itself once that check passes, so a signed patch reaches the
-shop with no human step. Renovate's token is the repository secret
-`RENOVATE_TOKEN`, because pull requests opened with `GITHUB_TOKEN` start
-no workflows. The Broadcom login for both is a copy in repository
+shop with no human step. Renovate acts as the org's GitHub App
+`goad-renovate`, not a person: its pull requests and merges are the
+bot's, and its token lasts one run. It is a bypass actor on the `main`
+ruleset, so its merges need no review. Pull requests opened with
+`GITHUB_TOKEN` would start no workflows. The Broadcom login for both is a copy in repository
 secrets, because the `lab` environment only serves `main`.
 
 Why: this is the Cloud Foundry model, where the platform patches the
