@@ -3,14 +3,23 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-29 (Renovate as a GitHub App)
+
+### Changed
+
+- Renovate acts as the org's GitHub App `goad-renovate`, with a token
+  minted per run, instead of a person's access token (decision 60). The
+  secret `RENOVATE_TOKEN` is no longer used. A runtime patch now waits for
+  a code owner's approval, which the person's admin bypass skipped.
+
 ## 2026-12-29 (Renovate patches the Python runtime)
 
 ### Added
 
 - Renovate, `renovate.json` and the workflow `renovate.yml`: every hour it
   opens a pull request when Broadcom releases a patch of a runtime line
-  in `gitops/runtimes` (decision 60). Patches merge themselves once
-  checked.
+  in `gitops/runtimes` (decision 60). Once a code owner approves and the
+  check passes, Renovate merges it.
 - The workflow `verify-runtime.yml`: a pull request that changes a
   runtime pointer must name images signed by Broadcom, with SLSA
   provenance. The key is `.github/cosign/truesource.pub`.
