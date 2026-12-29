@@ -3,6 +3,21 @@
 What changed in this repository, newest first. The reasons are in
 [docs/decisions.md](docs/decisions.md).
 
+## 2026-12-29 (Runtime patching demo)
+
+### Added
+
+- `demos/runtime-patching`: Renovate patches the music store's Python
+  runtime end to end, from a TrueSource release through the signature
+  check and a code owner's approval to Argo CD's rollout. `setup.sh` puts
+  the shop one patch back first, `patch.sh` drives the demo, and
+  `guardrail.sh` shows the admission policy refusing an app's own runtime.
+
+### Changed
+
+- Act 4 of `demos/from-discovery-to-patched` runs the new demo's
+  `patch.sh`. Its `runtime-back.sh` is now `runtime-patching/setup.sh`.
+
 ## 2026-12-29 (Renovate as a GitHub App)
 
 ### Changed

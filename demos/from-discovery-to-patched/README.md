@@ -23,7 +23,6 @@ remediation states, and HyperArmor UI access are hooked to this demo path.
 | `check.sh` | Pre-flight. Checks what the lab already has: shop health, Salt DNS, optional vDefend and kubectl. |
 | `reset.sh` | Puts back anything this demo changed on the lab (vDefend rule, the Renovate workflow). |
 | `scoreboard.sh` | Prints the closing scoreboard for Act 6. |
-| `runtime-back.sh` | Before Act 4: puts the music store one Python patch back and turns Renovate off until the act. |
 | `examples/blast-radius.txt` | Sample terminal output for Act 1 when a live threat-intel feed is not wired yet. |
 
 Related demos and git you will point at:
@@ -33,7 +32,7 @@ Related demos and git you will point at:
 | [vdefend-virtual-patching](../vdefend-virtual-patching) | Live east-west exploit, detect, and virtual patch on `music-users`. |
 | [agentic-ops-automation](../agentic-ops-automation) | Optional Act 1 screen: incident chat and agents on Tanzu Platform. |
 | `terraform/security-admin/idps.tf` | IDPS policy as code; permanent virtual patch via pull request. |
-| `gitops/runtimes/python.yaml` | Act 4: the platform's Python runtime pointer, which Renovate patches. |
+| [runtime-patching](../runtime-patching) | Act 4: Renovate patches the music store's Python runtime, with its scripts. |
 | `salt/states/music-users/` | Today: users service release via git; **placeholder** `remediate.php_cve` state for Act 5. |
 
 ## Placeholders
@@ -119,15 +118,8 @@ read -rs NSX_PASSWORD && export NSX_PASSWORD
 
 ### Put the shop one Python patch back (Act 4)
 
-Run this at least 10 minutes before the demo:
-
-```bash
-demos/from-discovery-to-patched/runtime-back.sh
-```
-
-It turns off the workflow `renovate.yml`, and merges a pull request that
-sets `python-3.14` back to its last value. Check in Argo CD that
-`music-store-apps` is Synced and Healthy again.
+At least 15 minutes before the demo, run `setup.sh` from
+[runtime-patching](../runtime-patching#put-the-shop-one-patch-back).
 
 ### Pre-flight: check the lab
 
@@ -269,49 +261,21 @@ vendor-hardened PHP same day, without a ticket per app team.
 * **Will (Platform Engineering):** "Not here. Our apps never pick their runtime. Each one names a runtime line, and the platform owns one pointer in git that maps that line to a **TrueSource** image, pinned by digest. The app's own code rides along as a read-only **Kubernetes Image Volume**."
 * *(Will turns the patch bot back on and runs it.)*
 * **Will (Platform Engineering):** "Renovate found the patched TrueSource build and opened a pull request. It changes one line: the tag and the digest. Before anything merges, a check proves Broadcom signed this exact image and that it carries SLSA provenance."
-* *(Will merges the pull request and switches to Argo CD.)*
+* *(Will approves the pull request, Renovate merges it, and Will switches to Argo CD.)*
 * **Will (Platform Engineering):** "That merge was the whole rollout. Argo CD puts the new runtime under every service on the line. No app rebuilds, no CI queue, no developer tickets. Our VKS estate is officially patched."
 
-**Technical run** — browser on GitHub and Argo CD, and a terminal
-logged in with `gh`.
+**Technical run** — the steps of
+[runtime-patching](../runtime-patching#run-the-demo), from step 2, with
+its `SHOP_CONTEXT`. Before the act, its `setup.sh` has put the shop one
+Python patch back.
 
-Before the act, run `runtime-back.sh` (see [Before the demo](#before-the-demo)),
-so the shop runs one Python patch back and Renovate has a patch to bring.
+```bash
+demos/runtime-patching/patch.sh "$SHOP_CONTEXT"
+```
 
-1. GitHub, `gitops/runtimes/python.yaml`.
-
-   **Show**: the line `python-3.14`, one TrueSource image pinned by digest.
-   Then `gitops/music-store-apps/workloads.yaml`: every container's
-   `image` is `python-3.14`, and its code is an `image` volume at `/app`.
-
-2. Turn Renovate on and run it:
-
-   ```bash
-   gh workflow enable renovate.yml -R modern-apps-5/the-goad
-   gh workflow run renovate.yml -R modern-apps-5/the-goad
-   ```
-
-   It opens the pull request "Update runtime patches" in about two
-   minutes.
-
-3. The pull request.
-
-   **Show**: the diff, one line, tag and digest. The check
-   `verify-runtime`, and its log: `python-3.14: signed by Broadcom, SLSA
-   provenance verified`.
-
-   Approve it and merge it. Outside a demo, a code owner approves it and
-   Renovate merges it on its next hourly run.
-
-4. Argo CD, Application `music-store-apps`. Click Refresh.
-
-   **Show**: the four Deployments rolling. A pod's image is the new
-   digest. No `music-store-images` run started in GitHub Actions.
-
-   ```bash
-   kubectl -n music-store get pods \
-     -o custom-columns='POD:.metadata.name,RUNTIME:.status.containerStatuses[0].imageID'
-   ```
+It turns Renovate on and runs it, waits for `verify-runtime`, waits for
+your approval of Renovate's pull request, runs Renovate again to merge
+it, and ends when every shop pod runs the new runtime.
 
 **Why**: the platform owns the runtime, so one reviewed, signature-checked
 commit patches every app on it. The apps' images hold only their code and
@@ -417,13 +381,13 @@ demos/vdefend-virtual-patching/patch.sh status   # DETECT, when NSX_* set
 - **Act 2: no IDPS events.** Same as
   [vdefend-virtual-patching](../vdefend-virtual-patching): IDPS enabled on
   the cluster, group `music-users` matches the VM label.
-- **Act 4: Renovate opens no pull request.** `runtime-back.sh` did not
+- **Act 4: Renovate opens no pull request.** `runtime-patching/setup.sh` did not
   run, or Renovate already merged the patch. The run's log names the
   updates it found. A run that fails at login means the repository
-  secrets `RENOVATE_TOKEN` or `BROADCOM_REGISTRY_*` are missing or
-  expired.
+  app `goad-renovate`'s key, `RENOVATE_APP_KEY`, or the
+  `BROADCOM_REGISTRY_*` secrets are missing or expired.
 - **Act 4: `verify-runtime` fails.** The image is not signed with the key
-  in `.github/cosign/truesource.pub`. Do not merge.
+  in `.github/cosign/truesource.pub`. Do not approve.
 - **Act 4: Argo CD shows the old digest.** Click Refresh. The
   ApplicationSet picks up a pointer commit in about 5 minutes.
 - **Act 5: `remediate.php_cve` missing.** Expected until a Salt state lands

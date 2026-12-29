@@ -4,8 +4,8 @@
 #   demos/from-discovery-to-patched/reset.sh
 #
 # - vDefend: DETECT on users-vm-inbound if NSX_* is set (same as patch.sh off).
-# - Renovate: turn renovate.yml back on if Act 4 did not (needs gh). Its
-#   next hourly run brings the shop's Python patch back.
+# - Renovate: turn renovate.yml back on if Act 4 did not (needs gh), with
+#   demos/runtime-patching/reset.sh.
 #
 # Prints no secret.
 set -euo pipefail
@@ -19,10 +19,9 @@ else
 fi
 
 if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  echo "Renovate: turning renovate.yml on"
-  gh workflow enable renovate.yml -R modern-apps-5/the-goad
+  "$here/../runtime-patching/reset.sh"
 else
-  echo "gh not logged in — skip (run: gh workflow enable renovate.yml -R modern-apps-5/the-goad)."
+  echo "gh not logged in — skip (run demos/runtime-patching/reset.sh)."
 fi
 
 echo "Done."
