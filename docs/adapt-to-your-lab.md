@@ -89,8 +89,8 @@ The repository is `modern-apps-5/the-goad`. In a fork, change:
   [build.md](build.md) step 2.
 - `github_url` and `github_app_id` in `terraform/vsphere-admin`, and the GitHub
   App: see [terraform/vsphere-admin/README.md](../terraform/vsphere-admin/README.md).
-- `REPO` in `scripts/music-store-build-kubeconfig.sh`, `scripts/goad-ca.sh` and
-  `demos/lib/github.sh`, and `ORG` in `scripts/create-github-app.py`.
+- `REPO` in `scripts/music-store-build-kubeconfig.sh`, `scripts/goad-ca.sh`,
+  `scripts/broadcom-registry-token.sh` and `demos/lib/github.sh`, and `ORG` in `scripts/create-github-app.py`.
 - The Tanzu Platform API address in `.github/actions/cf-login/action.yml`
   and `.github/actions/cf-token/action.yml`.
 

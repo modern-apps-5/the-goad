@@ -12,6 +12,10 @@ What changed in this repository, newest first. The reasons are in
   check and a code owner's approval to Argo CD's rollout. `setup.sh` puts
   the shop one patch back first, `patch.sh` drives the demo, and
   `guardrail.sh` shows the admission policy refusing an app's own runtime.
+- `scripts/broadcom-registry-token.sh` renews the Broadcom registry token,
+  which expires every 2 days, in the repo secrets and the `lab`
+  environment. With `--apply` it also starts the cloud admin's apply, which
+  gives the token to Harbor.
 
 ### Changed
 

@@ -44,14 +44,16 @@ the merge. Steps 5 and 7 fill that time.
   CLI, `kubectl`, `jq`, `yq` and `perl`.
 - A Broadcom registry token less than 2 days old. The token expires
   every 2 days, and the demo fails without it. Renew it on demo day, or
-  the day before, in all three places:
-  - the repo secrets `BROADCOM_REGISTRY_USERNAME` and
-    `BROADCOM_REGISTRY_TOKEN`. Renovate uses them to find the patch
-    and `verify-runtime` uses them to check the signature.
-  - the same secrets in the `lab` environment.
-  - Harbor's proxy cache login. Run the cloud-admin Terraform apply
-    after you update the `lab` secrets. Without it, pods cannot pull a
-    build Harbor has not cached.
+  the day before, from the repository root:
+
+  ```sh
+  scripts/broadcom-registry-token.sh --apply
+  ```
+
+  It tests the token, stores it in the repo secrets and in the `lab`
+  environment, and starts the cloud admin's apply, which gives it to
+  Harbor. That apply includes anything else pending in the cloud admin's
+  Terraform. Wait for it to finish.
 
 ### Make your contexts
 
@@ -272,7 +274,7 @@ Then check `status.sh` shows `workflow active`.
   run, there is no newer build, or the Broadcom token has expired. The
   renovate run's log lists the updates it found. A `401` or
   `unauthorized` from the Broadcom registry there means the token has
-  expired: renew it in all three places.
+  expired: run `scripts/broadcom-registry-token.sh --apply`.
 - **`verify-runtime` fails**: the image is not signed with
   `.github/cosign/truesource.pub`. Do not approve. If the log says
   `MANIFEST_UNKNOWN`, the digest is not Broadcom's. If the Broadcom
