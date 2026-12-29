@@ -44,6 +44,9 @@ jobs:
       # a digest-pinned TrueSource image.
       - name: Debug what is attached (throwaway)
         continue-on-error: true
+        env:
+          BU: ${{ secrets.BROADCOM_REGISTRY_USERNAME }}
+          BT: ${{ secrets.BROADCOM_REGISTRY_TOKEN }}
         run: |
           u=tanzu-platform-content.packages.broadcom.com/containers/photon-5
           for ref in $u/python@sha256:6b97265ecebd491d242f0c34e308ff00d263215d5efef606a9d6e54172e55600 \
@@ -52,9 +55,13 @@ jobs:
             echo "== $ref"; cosign tree "$ref" 2>&1 | head -20
             cosign verify --key .github/cosign/truesource.pub --insecure-ignore-tlog "$ref" 2>&1 >/dev/null | tail -2
           done
-          echo "== python tags with .sig"
-          crane_url=https://$u
-          true
+          for repo in python php-fpm; do
+            echo "== $repo tags"
+            curl -fsS -u "$BU:$BT" "https://tanzu-platform-content.packages.broadcom.com/v2/containers/photon-5/$repo/tags/list?n=2000" |
+              jq -r '.tags[]' | grep -E '^3\.14|^8\.5|\.sig$' | sort -V | tail -40
+          done
+          r11=$u/python:3.14.10-photon-5-r11
+          echo "== $r11 digest"; cosign triangulate "$r11" 2>&1; crane_digest=$(docker buildx imagetools inspect "$r11" --format '{{json .Manifest.Digest}}' 2>&1); echo "$crane_digest"
 
       - name: Verify signature and provenance of every runtime line
         run: |
